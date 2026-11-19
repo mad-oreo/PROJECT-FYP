@@ -254,12 +254,15 @@ def _tag(spec: WeekSpec, rule: str, note: Optional[Message] = None) -> None:
         spec.c3_notes[:] = [m for m in spec.c3_notes if m.code != note.code] + [note]
 
 
-def make_recovery_week(plan: PlanResult, week_label: str) -> PlanResult:
+def make_recovery_week(plan: PlanResult, week_label: str,
+                       load_history: Optional[list[float]] = None) -> PlanResult:
     """P4-style recovery week on demand (Component 3, weekly recovery score Low).
 
     OWN DESIGN (A-30): level = 80% of the previous week's planned level; later
     weeks keep their levels (G4) but are rebuilt and re-governed in order, so
     earlier G2 cuts can lift. Taper and race weeks are rejected.
+    load_history (Component 3): loads of the weeks before ``week_label`` to govern
+    against; None = the plan's own planned loads.
     """
     new = _copy_plan(plan)
     i = new.week_index(week_label)
@@ -269,7 +272,7 @@ def make_recovery_week(plan: PlanResult, week_label: str) -> PlanResult:
     prev_level = new.weeks[i - 1].spec.level_km if i > 0 else float(new.inputs.current_weekly_km)
     spec.level_km = new.context.cfg.RECOVERY_WEEK_FRACTION * prev_level
     spec.week_type = RECOVERY
-    _rebuild_from(new, i)
+    _rebuild_from(new, i, load_history)
     new.notes.append(Message("RECOVERY_WEEK_INSERTED",
                              f"Week {week_label} converted to a recovery week (P4, A-30)."))
     return new
@@ -309,7 +312,9 @@ def clear_injury_flag(plan: PlanResult, from_week_label: str) -> PlanResult:
 # Component 3 additions (Component 3 brief, Section 7.2). Each returns a new
 # PlanResult, rebuilds through the normal pipeline (S, P6, L rules) and re-governs
 # in order, so every Component 2 rule still holds. Nothing here runs unless
-# Component 3 calls it.
+# Component 3 calls it. The optional load_history (loads of the weeks before the
+# changed week) lets Component 3 govern against its H1 actual loads in the same
+# rebuild; None = the plan's own planned loads.
 # ---------------------------------------------------------------------------
 
 
@@ -318,7 +323,8 @@ def _reject_race_week(plan: PlanResult, i: int, what: str) -> None:
         raise ValueError(f"Week {plan.weeks[i].label} is race week; {what} does not apply (C3 F1).")
 
 
-def scale_week(plan: PlanResult, week_label: str, factor: float, rule: str = "C3:K1") -> PlanResult:
+def scale_week(plan: PlanResult, week_label: str, factor: float, rule: str = "C3:K1",
+               load_history: Optional[list[float]] = None) -> PlanResult:
     """C3 K1 (and the catch_up baseline): week ``level_km`` x factor, then rebuild.
 
     Load is not linear in km (warm-up and cool-down are fixed), so the rebuilt load is
@@ -335,11 +341,12 @@ def scale_week(plan: PlanResult, week_label: str, factor: float, rule: str = "C3
     spec.level_km *= factor
     _tag(spec, rule, Message("C3_SCALED", f"Week level x{factor:.3f} by Component 3 ({rule}); "
                                           f"target load {factor * old_load:.0f} (from {old_load:.0f})."))
-    _rebuild_from(new, i)
+    _rebuild_from(new, i, load_history)
     return new
 
 
-def cap_week_level(plan: PlanResult, week_label: str, max_level_km: float) -> PlanResult:
+def cap_week_level(plan: PlanResult, week_label: str, max_level_km: float,
+                   load_history: Optional[list[float]] = None) -> PlanResult:
     """C3 K4: week level = min(level, max_level_km), then rebuild."""
     new = _copy_plan(plan)
     i = new.week_index(week_label)
@@ -349,11 +356,12 @@ def cap_week_level(plan: PlanResult, week_label: str, max_level_km: float) -> Pl
         spec.level_km = max_level_km
     _tag(spec, "C3:K4", Message("C3_LEVEL_CAPPED", f"Week level capped at {max_level_km:.1f} km because the "
                                                    f"runner's actual ACWR was above the cap (Component 3 K4)."))
-    _rebuild_from(new, i)
+    _rebuild_from(new, i, load_history)
     return new
 
 
-def advance_progression(plan: PlanResult, from_week_label: str) -> PlanResult:
+def advance_progression(plan: PlanResult, from_week_label: str,
+                        load_history: Optional[list[float]] = None) -> PlanResult:
     """C3 U1: move the remaining V2 level sequence one week earlier.
 
     The normal-week levels from ``from_week_label`` onward shift one place left (one
@@ -382,7 +390,7 @@ def advance_progression(plan: PlanResult, from_week_label: str) -> PlanResult:
             _tag(specs[j], "C3:U1")
     _tag(specs[i], "C3:U1", Message("C3_STEP_FORWARD", "Volume progression moved one week earlier "
                                                        "(Component 3 U1)."))
-    _rebuild_from(new, i)
+    _rebuild_from(new, i, load_history)
     return new
 
 
@@ -399,7 +407,8 @@ def regovern_from(plan: PlanResult, week_label: str, load_history: list[float]) 
     return new
 
 
-def strip_hard_sessions(plan: PlanResult, week_label: str) -> PlanResult:
+def strip_hard_sessions(plan: PlanResult, week_label: str,
+                        load_history: Optional[list[float]] = None) -> PlanResult:
     """C3 B-5 (R1/R3 in taper weeks): every HARD session becomes an easy Z2 run with
     no strides, ``level_km`` is kept, easy km is re-split with S3 and P6/L re-checked."""
     new = _copy_plan(plan)
@@ -408,5 +417,5 @@ def strip_hard_sessions(plan: PlanResult, week_label: str) -> PlanResult:
     spec = new.weeks[i].spec
     spec.hard_stripped = True
     _tag(spec, "C3:B-5")
-    _rebuild_from(new, i)
+    _rebuild_from(new, i, load_history)
     return new
