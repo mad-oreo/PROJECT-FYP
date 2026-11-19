@@ -367,8 +367,8 @@ def _process_week(plan: PlanResult, w: Week, logs: Sequence[SessionLog], checkin
             if changed:
                 plan, rec.action = new, STEP_FORWARD
             else:
-                rec_notes.append(Message("U1_NO_EFFECT", "The plan is already at its peak level; U1 changes "
-                                                         "nothing (U1, V3)."))
+                rec_notes.append(Message("U1_NO_EFFECT", "No volume step is left before the taper (the "
+                                                         "remaining levels are all equal); U1 changes nothing."))
             state.streak, state.last_u1_index = 0, week_index
 
     # 6. N rules
