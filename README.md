@@ -7,7 +7,7 @@ Prediction for Distance Runners Using Machine Learning.*
 |---|---|---|
 | 1. Race time prediction | ML regression on a synthetic marathon dataset, with Riegel conversion to 5K/10K/HM | `notebooks/`, `src/pipeline.py` |
 | 2. Training plan engine | Staged crisp IF-THEN rule engine: inputs to a dated, periodised plan | `components/component2/` |
-| 3. Closed-loop adjustment | Weekly feedback controller (not built yet) | n/a |
+| 3. Closed-loop adjustment | Weekly feedback controller: eases or progresses next week from logged training | `components/component3/` |
 
 Project notes for contributors are in `CLAUDE.md` and `docs/`.
 
@@ -86,12 +86,15 @@ km to 0.1, minutes to whole numbers.
 
 ```python
 from components.component2 import govern_week, make_recovery_week, change_long_run_day, clear_injury_flag
+from components.component2 import scale_week, cap_week_level, advance_progression, regovern_from, strip_hard_sessions
 ```
 
 - `govern_week(week, previous_loads, config)`: G1-G3 on one week; Component 3's targets must pass through it.
 - `make_recovery_week(plan, week_label)`: turn a future week into a recovery week, then re-govern the later weeks.
 - `change_long_run_day(plan, new_weekday, from_week_label)`: re-lay the plan from that week onward.
 - `clear_injury_flag(plan, from_week_label)`: bring hard sessions back from that week onward.
+- `scale_week`, `cap_week_level`, `advance_progression`, `regovern_from`, `strip_hard_sessions`:
+  the Component 3 additions (see ASSUMPTIONS.md, "Component 2 additions made for Component 3").
 
 Each returns a new `PlanResult` (the original is not changed), except `govern_week`,
 which changes the week in place.
@@ -103,3 +106,83 @@ Edit `config.py`, re-run `python scripts/persona_report.py`, and compare
 methods, a comparison of the two G2 factor methods, and the P04/P05 cliff-edge
 comparison. `tests/test_personas.py` checks every week of every persona against the
 safety and structure rules.
+
+## Component 3: weekly closed-loop controller
+
+After each plan week, Component 3 compares what the runner logged with what was
+planned and changes **only next week's target**. It never writes sessions: every
+change goes through a Component 2 hook, which rebuilds the week and re-runs all of
+Component 2's checks and the ACWR governor. Like Component 2 it is standard library
+only and deterministic, and every processed week produces an `AdjustmentRecord`
+listing the rule IDs that fired, in order. Every number lives in
+`components/component3/config.py`, tagged `LIT:` (brief Section 11 sources only),
+`OWN DESIGN (B-n)`, `DEFINITION` or `FROM COMPONENT 2`. Own-design choices are B-1 to
+B-25 in [ASSUMPTIONS.md](ASSUMPTIONS.md).
+
+### How to run
+
+```bash
+python -m pytest -q                                   # all tests (about 2 min)
+python scripts/simulate.py                            # Chapter 4 simulation -> reports/
+python -m components.component2 --input reports/inputs/P08.json --out plan.json
+python -m components.component3 --plan plan.json --logs logs.json --checkins checkins.json --as-of 2027-01-10 --pretty
+python -m components.component3 --plan plan.json --logs logs.json --checkins checkins.json --as-of 2027-02-15 --state result.json --resume --out result2.json
+```
+
+In Python:
+
+```python
+from components.component3 import run_weekly_update, resume, SessionLog, WeeklyCheckIn
+res = run_weekly_update(plan, logs, checkins, as_of, state=None)   # -> UpdateResult
+plan, state = res.plan, res.state                                  # pass both to the next call
+```
+
+The CLI replays every log from the original plan each time. This is deterministic, so
+it equals updating week by week. `--state` (a previous result) supplies the dates
+`resume()` was called on, and `--resume` calls it on `--as-of`.
+
+### Inputs
+
+- `SessionLog`: `date`, `planned_session_ref` (`"W<label>-<ISO date>"`, or null for an
+  extra run), `status` (`done` / `skipped`), `minutes` and `rpe` (integer 1-10, required
+  if done), `km` (optional; otherwise minutes / easy pace, B-4). A planned run with no
+  done log counts as skipped. Logs before the plan's first week are ignored
+  (`LOG_OUTSIDE_PLAN`).
+- `WeeklyCheckIn`: `week_label`, `recovery_answers` (three 1-5 answers, as in Component
+  2), `pain` (bool), `plan_version` (default 1; labels restart after a re-plan).
+
+### Outputs
+
+- `AdjustmentRecord` per processed week: planned vs actual load and minutes,
+  compliance and error (minutes, B-12), actual ACWR, recovery score and band, pain,
+  days since the last run, M5/M6, streak before/after, `rules_fired`, `action`
+  (`NONE` / `SCALE` / `RECOVERY` / `CAP_LEVEL` / `STEP_FORWARD` / `REPLAN` / `PAUSE`),
+  K1 `factor`, next week's level and load before/after, `next_load_counterfactual`
+  (B-16), next week's pre-governor and planned ACWR, `governor_fired` / `factor`,
+  notes, advisories and a one-sentence `user_message`.
+- `UpdateResult`: the updated plan, the records, the `ControllerState`, `plan_versions`
+  (superseded plans after an R2 re-plan or resume) and notes.
+
+### Rule families
+
+| Family | What it decides | Module |
+|---|---|---|
+| M | Measures: load (min × RPE), minutes, compliance and error, hard/easy effort, recovery band, days since the last run, actual ACWR | `measures.py` |
+| R | Overrides, first match wins: R1 pain → recovery week (2 in a row → pause), R2 break ≥ 7 days → re-plan, R3 low recovery → recovery week | `overrides.py` |
+| K | Controller: K1 eases next week (f = 1 + 0.5 e), K2 deadband, K3a/K3b above plan (note only), K4 caps next level when actual ACWR > 1.5 | `controller.py` |
+| U | U1: progression one week earlier after 3 on-plan weeks with high recovery | `progression.py` |
+| N | Notes only: easy runs too hard, consider a new prediction | `notes.py` |
+| F | Phase handling: race week never changed, taper keeps volume, hold weeks, already-recovery | `overrides.py`, `engine.py` |
+| H | History: actual loads for ACWR; re-govern every future week | `history.py` |
+
+`engine.py` runs them in the order of the Component 3 brief, Section 5.
+
+### Controller modes
+
+`CONTROLLER_MODE` in `config.py` (or `--mode`): `open_loop` (no adjustments: the
+offline baseline), `catch_up` (Connor et al. (2022) proportional baseline at week
+level: missed minutes added to next week, still governed), `pacu` (default, all rules).
+`scripts/simulate.py` runs all three on every persona with status OK × scenarios
+SC1-SC8 (SC8 = 30 seeded noise runs) and writes `reports/c3_simulation.md`,
+`reports/c3_simulation.csv`, `reports/c3_simulation_sc8_seeds.csv` and
+`reports/c3_traces/`.

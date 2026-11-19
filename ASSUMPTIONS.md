@@ -77,10 +77,74 @@ such in the thesis.
 ## Source-map rows not implemented in Component 2
 
 - **"S1: Sunday fallback" (Daniels, 2022, Ch. 10).** The brief has no Sunday fallback rule (`long_run_weekday = None` falls back to the race weekday, A-43), so none is implemented.
-- **"Missed-session priority" (Daniels, 2022, Ch. 10).** This is a Component 3 hook; Component 3 is not built yet.
+- **"Missed-session priority" (Daniels, 2022, Ch. 10).** Not implemented. The Component 3 brief adjusts whole weeks (K1 scales next week's volume); it has no rule for which missed session to make up.
 
 ## Secondary citations
 
 Bosquet et al. (2007), Midgley et al. (2007) and Boullosa et al. (2020) are reached only
 through Knopp et al. (2024). Cite them as secondary ("as cited in Knopp et al., 2024")
 and never put them in the reference list.
+
+---
+
+# Component 3: own-design assumptions (B-n)
+
+Every own-design choice in `components/component3/` is listed here with its code
+location. Numbers live in `components/component3/config.py`. Component 3 uses the
+prefix **B-** so it never clashes with Component 2's A- list.
+
+These are **Naji's own design**, not literature-derived. Literature supports only what
+the `# LIT:` tags in `config.py` say (Component 3 brief, Section 11): Connor et al.
+(2022) for the closed-loop structure, the catch-up baseline, the SC8 noise model, the 30
+simulations, RMSE and PΔv, and measuring the error in any unit; Zhou & Zhou (2025) for
+ACWR > 1.5; Smyth et al. (2022) for ACWR = this week / mean of the previous 4 weeks;
+Feely et al. (2023) for the 7-day break trigger only; Campos et al. (2022) for RPE 5-6 =
+moderate.
+
+**Origin** column:
+- *Brief §10*: listed in the Component 3 build brief, Section 10 (B-1 to B-17 as updated with Naji on 20 Nov 2026).
+- *Plan*: decided with Naji when the file plan was approved (20 Nov 2026).
+- *Build*: a decision taken during implementation while Naji was away. **Flagged for his review.**
+
+| ID | Assumption | Origin | Code location |
+|---|---|---|---|
+| B-1 | A missing check-in: recovery band treated as Moderate (no R3, U1 cannot fire), pain = False, note `NO_CHECKIN`. | Brief §10 | `measures.py: recovery_band, measure_week`; `engine.py: _process_week` |
+| B-2 | M5 (hard-session effort) passes automatically in a week with no planned HARD session. | Brief §10 | `measures.py: measure_week` |
+| B-3 | The R2 re-plan starts the next day; Component 2 (A-7) anchors weeks on race day, so the new weeks stay on the same grid and still end on race day. `resume()` starts on its `as_of` day. | Brief §10 | `overrides.py: replan`; `engine.py: _r2, resume` |
+| B-4 | When km is not logged, km = minutes / easy pace (min/km). | Brief §10 | `measures.py: log_km` |
+| B-5 | In taper weeks R1 and R3 remove the hard sessions but keep the taper volume, via Component 2 `strip_hard_sessions()` (new `WeekSpec.hard_stripped`; easy Z2 runs, no strides). | Brief §10 | `overrides.py: apply_recovery`; C2 `engine.py: strip_hard_sessions`, `sessions.py: hard_needed, build_week` |
+| B-6 | The Connor et al. (2022) catch-up baseline is applied at week level (next week's target minutes = planned next + planned − actual, floor 0), not session level. A 0 floor is built as `CATCHUP_FLOOR_FACTOR` because Component 2 cannot build a 0 km week. | Brief §10 | `controller.py: catch_up_factor`; `engine.py: _catch_up`; config `CATCHUP_FLOOR_FACTOR` |
+| B-7 | PΔv is computed on weekly planned loads. | Brief §10 | `simulation.py: metrics` |
+| B-8 | `KP` 0.5, `DEADBAND` 0.10, `OVERDO_STREAK_MAX` 0.20, `U1_STREAK` 3, `U1_COOLDOWN_WEEKS` 4, `EASY_RPE_FLAG_COUNT` 2, `N2_WINDOW` 4, `N2_THRESHOLD` 0.70, `PAIN_PAUSE_CONSECUTIVE` 2. To be tuned with the simulation. | Brief §10 | `config.py` |
+| B-9 | The R2 re-plan action (restart from the 4-week mean actual km) is own design; only the 7-day trigger is from Feely et al. (2023). | Brief §10 | `overrides.py: replan, replan_km` |
+| B-10 | Easing polarity (K1: missed minutes make next week easier and are never added back) and "no extra load for overperformance" (K3a/K3b). | Brief §10 | `controller.py: k_rules` |
+| B-11 | K rules change next week only; later weeks keep their levels and are protected by re-governing (H2), not by carrying the change forward. | Brief §10 | `engine.py: _process_week`; `history.py: regovern` |
+| B-12 | Adherence (compliance, error, K rules, N2, catch_up) is measured in minutes; session-RPE load is used only for the ACWR history (M9, H1, H2). | Brief §10 | `measures.py: measure_week`; `notes.py: n2`; `controller.py: catch_up_factor` |
+| B-13 | SC8: a session whose noisy minutes fall below 1.0 is logged as skipped. | Brief §10 | `simulation.py: generate_week`; config `SC8_MIN_DONE_MINUTES` |
+| B-14 | Hold-week fallback to `scale_week(RECOVERY_FACTOR)`. **Not needed and not implemented:** `make_recovery_week()` accepts hold weeks (it rejects only taper and race weeks), so R1/R3 on a hold week use it directly (F3). | Brief §10 (checked) | `overrides.py: apply_recovery` |
+| B-15 | Simulated logged RPE = the zone's load RPE rounded alternately down and up, with one counter across all completed sessions and zones in date order. Test bands (whole plan 0.98-1.02, each week 0.90-1.10) were set from a check on the persona plans. | Brief §10 | `simulation.py: RpeCounter`; `tests/test_c3_simulation.py` |
+| B-16 | Direction check: in each week where K1 changed next week, next week's post-governor load is compared with the same week built without the change (same H1 history, same governor), not with the original plan. Excluded and counted separately: next week is race week, plan paused, an R rule fired first, no next week. Build detail: the "without" version also drops the K4 cap (when K1 and K4 both fire and K4 gives the lower level, K4 is applied), and equal loads are reported as *ties*. | Brief §10 + Build | `engine.py: _process_week` (`next_load_counterfactual`); `simulation.py: direction_check` |
+| B-17 | While PAUSED, each completed week gets a record with action `PAUSE`, `rules_fired = ["R1"]` and M1-M9 computed (H1 stays complete); no R2, K, U or N rules, and the daily R2 check is off. SC7: one rest week (week 9), `resume()` on the first day of week 10. | Brief §10 | `engine.py: _process_week, run_weekly_update`; `simulation.py: simulate`; config `SC7_*` |
+| B-18 | The R2 re-plan uses `override_entry_minimum=True`, so a plan is always built and `BELOW_ENTRY_MINIMUM` passes through as a warning. If the 4-week mean km is 0: keep the old plan, note `REPLAN_FAILED`, pause. | Plan | `overrides.py: replan` |
+| B-19 | R2 details: (a) after a re-plan or resume, M8 counts from that day, so one break triggers one re-plan; before any run, M8 counts from the day before the plan starts; (b) fewer than 4 completed weeks: mean km of those there are; (c) if Component 2 refuses the re-plan (fewer than 2 whole weeks left, A-28), the current plan is kept with notes `REPLAN_FAILED` and `BREAK_BEFORE_RACE`, without pausing. | Build | `engine.py: _anchor, _r2`; `overrides.py: replan_km, replan` |
+| B-20 | H2 re-governs the next week and every later week after **every** processed week in pacu and catch_up modes, not only after a change, because each week adds a new actual load to the H1 history. open_loop never re-governs. | Build | `engine.py: _process_week, _catch_up`; `history.py: regovern` |
+| B-21 | F1 also protects race week when it is *next* week: a K1/K4/R1/R3 change aimed at race week becomes a note (`RACE_WEEK_UNCHANGED`); the Component 2 hooks reject race week. | Build | `overrides.py: apply_recovery`; `engine.py: _process_week`; C2 `engine.py: _reject_race_week` |
+| B-22 | Simulation design: scenario parameters (`SC*` constants); scenario week numbers count calendar weeks from the original plan's first week, so "week 6" keeps its meaning after a re-plan; SC5's extra run is on the first day of the week with no session; logged km = planned km × the minutes factor; the race itself is not logged; SC8 uses `random.Random(seed)` per run, so every mode sees the same noise sequence. | Build | `simulation.py: generate_week, simulate, week_number`; config `SIM_*`, `SC*` |
+| B-23 | K4 also applies when next week is a hold week. F3 lists K1, R and N for hold weeks but does not exclude K4; only F2 (taper) excludes it, so K4 is kept as a safety rule. | Build | `controller.py: k_rules` |
+| B-24 | Small mechanics: `WeeklyCheckIn.plan_version` (week labels restart after a re-plan); N2 uses the weeks there are if fewer than 4; `NO_PLANNED_LOAD` leaves the streak unchanged; every threshold comparison uses `FLOAT_EPS`; an R2 inside race week is a note only and the week is processed normally; a U1 that changes no level (no volume step left before the taper) adds `U1_NO_EFFECT` and still starts the cooldown. | Build | `models.py`; `notes.py: n2`; `engine.py: _process_week` |
+| B-25 | Governor guard. Component 2's G2 bisection is not monotonic (hard sessions flip to easy at some factors), so an eased week can come out of the governor *heavier* than the unchanged week. If that happens the unchanged week is kept (note `K_GOVERNOR_GUARD`, rule `B-25`); it counts as a direction-check tie. `K_GOVERNOR_GUARD = False` shows the raw behaviour. | Build | `engine.py: _process_week`; config `K_GOVERNOR_GUARD` |
+
+## Component 2 additions made for Component 3 (Component 3 brief, Section 7.2)
+
+`scale_week`, `cap_week_level`, `advance_progression`, `regovern_from` and
+`strip_hard_sessions` in `components/component2/engine.py`, plus `WeekSpec.hard_stripped`,
+`WeekSpec.c3_rules` and `WeekSpec.c3_notes` (so Component 3 changes survive every
+rebuild) and `governor["load_before"]` (the pre-governor load, for catch_up's
+pre-governor ACWR). Each hook takes an optional `load_history` so Component 3 governs
+against actual loads in one rebuild. With Component 3 unused, all 14 persona plans are
+byte-identical (`tests/test_c3_api.py: test_persona_output_unchanged_without_c3`).
+
+`advance_progression` (U1): the normal-week levels from next week onward shift one place
+left and the last level repeats, so the V3 peak and the taper (A-8 reference = last
+normal week) do not change. A P4 recovery week whose previous week changed is re-set to
+80% of it.
