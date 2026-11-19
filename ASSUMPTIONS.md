@@ -132,7 +132,7 @@ moderate.
 | B-22 | Simulation design: scenario parameters (`SC*` constants); scenario week numbers count calendar weeks from the original plan's first week, so "week 6" keeps its meaning after a re-plan; SC5's extra run is on the first day of the week with no session; logged km = planned km × the minutes factor; the race itself is not logged; SC8 uses `random.Random(seed)` per run, so every mode sees the same noise sequence. | Build | `simulation.py: generate_week, simulate, week_number`; config `SIM_*`, `SC*` |
 | B-23 | K4 also applies when next week is a hold week. F3 lists K1, R and N for hold weeks but does not exclude K4; only F2 (taper) excludes it, so K4 is kept as a safety rule. | Build | `controller.py: k_rules` |
 | B-24 | Small mechanics: `WeeklyCheckIn.plan_version` (week labels restart after a re-plan); N2 uses the weeks there are if fewer than 4; `NO_PLANNED_LOAD` leaves the streak unchanged; every threshold comparison uses `FLOAT_EPS`; an R2 inside race week is a note only and the week is processed normally; a U1 that changes no level (no volume step left before the taper) adds `U1_NO_EFFECT` and still starts the cooldown. | Build | `models.py`; `notes.py: n2`; `engine.py: _process_week` |
-| B-25 | Governor guard. Component 2's G2 bisection is not monotonic (hard sessions flip to easy at some factors), so an eased week can come out of the governor *heavier* than the unchanged week. If that happens the unchanged week is kept (note `K_GOVERNOR_GUARD`, rule `B-25`); it counts as a direction-check tie. `K_GOVERNOR_GUARD = False` shows the raw behaviour. | Build | `engine.py: _process_week`; config `K_GOVERNOR_GUARD` |
+| B-25 | Governor guard. Component 2's governed load is not monotonic in the week level: a lower level can switch the workout (e.g. a continuous threshold run becomes 5-min T reps) and the A-25 10-minute cutoff then converts one version to easy but not the other, so an eased week can come out of the governor *heavier* than the unchanged week (P08 SC4 week 7: 647 vs 459). This happens with both G2 factor methods. If that happens the unchanged week is kept (note `K_GOVERNOR_GUARD`, rule `B-25`); it counts as a direction-check tie. `K_GOVERNOR_GUARD = False` shows the raw behaviour. | Build | `engine.py: _process_week`; config `K_GOVERNOR_GUARD` |
 
 ## Component 2 additions made for Component 3 (Component 3 brief, Section 7.2)
 
@@ -147,4 +147,17 @@ byte-identical (`tests/test_c3_api.py: test_persona_output_unchanged_without_c3`
 `advance_progression` (U1): the normal-week levels from next week onward shift one place
 left and the last level repeats, so the V3 peak and the taper (A-8 reference = last
 normal week) do not change. A P4 recovery week whose previous week changed is re-set to
-80% of it.
+80% of it. U1 never lowers a level.
+
+`scale_week` keeps V3: a factor above 1 (only catch_up mode uses one) never takes the
+level above the peak target, or above the current level if that is already higher (A-6);
+the week's trace then shows `V3`. The hooks record a `C3:` trace entry only when they
+actually change the week, and a new level change replaces the notes of an earlier one.
+
+**Findings about Component 2 surfaced by Component 3 (for Naji's review, not changed):**
+(1) Governed load is not monotonic in week level (see B-25). (2) The A-49 bisection does
+not always return the largest factor that brings ACWR to 1.5, because load can rise as
+the factor falls (fewer, longer reps become more, shorter ones after S7 halving); an
+independent check found P04 week 6 at a 50% history: bisection 0.3054, but 0.3525 also
+works. (3) Very deep G2 cuts (low chronic load after missed weeks) give weeks that meet
+every rule but are odd training, e.g. a 2.2 km long run next to 3 x 1 min threshold reps.

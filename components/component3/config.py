@@ -89,8 +89,9 @@ PAIN_PAUSE_CONSECUTIVE = 2
 # ---------------------------------------------------------------------------
 KP = 0.5  # K1 gain. OWN DESIGN (B-8)
 # K1/K4 guard: if the eased next week ends up with a HIGHER post-governor load than the
-# same week without the change (the G2 governor is not monotonic in its factor), keep
-# the unchanged week. OWN DESIGN (B-25). False = report the raw behaviour.
+# same week without the change (governed load is not monotonic in the week level: a
+# workout switch plus the A-25 cutoff can convert one version to easy), keep the
+# unchanged week. OWN DESIGN (B-25). False = report the raw behaviour.
 K_GOVERNOR_GUARD = True
 DEADBAND = 0.10  # K1/K2 boundary on e. OWN DESIGN (B-8)
 OVERDO_STREAK_MAX = 0.20  # K3a/K3b boundary on e. OWN DESIGN (B-8)

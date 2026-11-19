@@ -157,6 +157,7 @@ def test_cap_week_level():
     assert "C3:K4" in q.week("5").rule_trace
     r = cap_week_level(p, "5", p.week("5").level_km + 10)  # a cap above the level changes nothing
     assert r.week("5").level_km == p.week("5").level_km
+    assert "C3:K4" not in r.week("5").rule_trace and not r.week("5").has_note("C3_LEVEL_CAPPED")
     _conforms(q)
 
 
@@ -178,7 +179,9 @@ def test_advance_progression(capacity):
     for j, w in enumerate(q.weeks):
         if w.week_type == "recovery" and j >= i:
             assert w.level_km == pytest.approx(0.8 * q.weeks[j - 1].level_km)
-    assert "C3:U1" in q.week(start.label).rule_trace
+    changed = [w for a, w in zip(p.weeks, q.weeks) if abs(a.level_km - w.level_km) > 1e-9]
+    assert changed and all("C3:U1" in w.rule_trace for w in changed)
+    assert all(w.level_km >= a.level_km - 1e-9 for a, w in zip(p.weeks, q.weeks))  # U1 never lowers
     _conforms(q)
 
 
@@ -241,3 +244,29 @@ def test_strip_hard_sessions_rejects_race_week():
     p = generate_plan(make_inputs())
     with pytest.raises(ValueError):
         strip_hard_sessions(p, str(p.N))
+
+
+def test_scale_week_respects_v3_peak():
+    p = generate_plan(make_inputs())
+    peak = p.context.peak_target_km
+    q = scale_week(p, "6", 3.0, rule="C3:CATCHUP")
+    assert q.week("6").level_km == pytest.approx(max(peak, p.week("6").level_km))
+    assert "V3" in q.week("6").rule_trace and q.week("6").has_note("C3_SCALED")
+    _conforms(q)
+
+
+def test_scale_week_note_replaces_old_note():
+    p = generate_plan(make_inputs())
+    q = scale_week(scale_week(p, "6", 0.9), "6", 0.8)
+    notes = [n for n in q.week("6").notes if n.code == "C3_SCALED"]
+    assert len(notes) == 1 and "x0.800" in notes[0].message
+
+
+def test_hooks_record_nothing_when_nothing_changes():
+    p = generate_plan(make_inputs())
+    no_hard = next(w for w in p.weeks if not w.hard_sessions and w.week_type != "race")
+    q = strip_hard_sessions(p, no_hard.label)
+    assert "C3:B-5" not in q.week(no_hard.label).rule_trace
+    last_normal = [w for w in p.weeks if w.week_type == "normal"][-1]
+    r = advance_progression(p, last_normal.label)  # nothing left to move
+    assert all("C3:U1" not in w.rule_trace for w in r.weeks)

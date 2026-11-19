@@ -149,6 +149,10 @@ crisp rules C1–C4. Fuzzy smoothing of the band edges is future work only.
 - `govern_week` (every Component 3 target passes the ACWR governor), `make_recovery_week`
   (when the weekly recovery score is Low, 3–7), `change_long_run_day`,
   `clear_injury_flag`. See `README.md`.
+- Added for Component 3 (Nov 2026, Component 3 brief Section 7.2): `scale_week` (K1 and
+  catch_up), `cap_week_level` (K4), `advance_progression` (U1), `regovern_from` (H2),
+  `strip_hard_sessions` (B-5). See `ASSUMPTIONS.md`, "Component 2 additions made for
+  Component 3".
 
 ### Deferred justification
 - The specific **K gain value** and the **ACWR ceiling rationale** are justified in

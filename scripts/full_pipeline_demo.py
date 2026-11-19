@@ -15,7 +15,8 @@ Run from the project root:  python scripts/full_pipeline_demo.py [--model models
 
 DEMO INPUTS (not design rules, chosen only so Component 2 has every input it needs; the
 dataset has no easy pace, recovery answers or dates): easy pace = predicted marathon pace
-+ 60 s/km; recovery answers (4, 4, 3); no injury flag; start 2026-12-07, race 2027-04-11.
++ 60 s/km; recovery answers (4, 4, 4), the same as Component 3's simulated weekly check-ins
+(config SIM_DEFAULT_CHECKIN); no injury flag; start 2026-12-07, race 2027-04-11.
 current_weekly_km = the runner's ``weekly_km`` from the dataset.
 
 Writes reports/full_pipeline_<tag>.md and .json. The dataset is synthetic and
@@ -45,7 +46,7 @@ from src.riegel import all_distances  # noqa: E402
 
 TARGET = "actual_finish_time_minutes"
 DEMO_EASY_OFFSET_S = 60.0  # DEMO INPUT, not a design rule
-DEMO_RECOVERY = (4, 4, 3)  # DEMO INPUT
+DEMO_RECOVERY = (4, 4, 4)  # DEMO INPUT: same as Component 3's SIM_DEFAULT_CHECKIN, so plan and check-ins agree
 DEMO_START, DEMO_RACE = date(2026, 12, 7), date(2027, 4, 11)  # DEMO INPUT
 SCENARIOS = ("SC1", "SC2", "SC4", "SC8")
 KEY = {"5K": "5K", "10K": "10K", "21K": "HM", "42K": "M"}
@@ -80,9 +81,15 @@ def main(argv: list[str] | None = None) -> int:
              f"({type(model.named_steps['model']).__name__}). Synthetic, marathon-only data: "
              "the times demonstrate the pipeline, not real-world accuracy.", "",
              "Demo inputs (not design rules): easy pace = predicted marathon pace + 60 s/km; recovery "
-             "answers (4, 4, 3); no injury flag; plan 2026-12-07 to race 2027-04-11; current km = the "
+             "answers (4, 4, 4) at plan creation and in every simulated weekly check-in (Component 3 "
+             "`SIM_DEFAULT_CHECKIN`); no injury flag; plan 2026-12-07 to race 2027-04-11; current km = the "
              "runner's `weekly_km`. Cross-distance conversion: Riegel, exponent 1.06 (`src/riegel.py`; "
-             "the conversion method is still an open decision).", ""]
+             "the conversion method is still an open decision; the 1.06 exponent has no verified "
+             "source in docs/04 yet).", "",
+             "Reading the Component 3 tables: *max actual ACWR* is the runner's logged load ratio. In SC1 "
+             "(perfect runner) it can sit slightly above 1.5 because logged RPE is a whole number (B-15: "
+             "3/4 around a planned 3.5), so a week planned at exactly 1.5 can log a little higher; K4 then "
+             "holds next week's level. *Max planned ACWR* (what the plan prescribes) never exceeds 1.5.", ""]
     out = []
     for label, i in pick_runners(test, pred):
         row = test.loc[i]
@@ -102,7 +109,7 @@ def main(argv: list[str] | None = None) -> int:
         for dist in targets:
             inputs = PlanInputs(target_distance=dist, predicted_times_s=times,
                                 easy_pace_s_per_km=m_pace + DEMO_EASY_OFFSET_S,
-                                current_weekly_km=round(float(row["weekly_km"]), 1),
+                                current_weekly_km=float(row["weekly_km"]),
                                 recovery_answers=DEMO_RECOVERY, injury_flag=False, race_date=DEMO_RACE,
                                 start_date=DEMO_START)
             plan = generate_plan(inputs)
@@ -119,7 +126,8 @@ def main(argv: list[str] | None = None) -> int:
                     note = f". Component 2 suggests {follow}, which is built below."
                 lines += [f"Status **{plan.status}**: " + "; ".join(m.code for m in plan.warnings + plan.suggestions)
                           + note, ""]
-                out.append({"runner": row["runner_id"], "label": label, "distance": dist, "status": plan.status})
+                out.append({"runner": row["runner_id"], "label": label, "distance": dist, "status": plan.status,
+                            "predicted_marathon_min": round(m_min, 1), "actual_min": float(row[TARGET])})
                 continue
             s = plan.summary
             lines += [f"Status OK, capacity {plan.capacity} ({plan.c_rule}), N = {plan.N} weeks, hold weeks "
