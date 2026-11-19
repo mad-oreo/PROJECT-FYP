@@ -1,0 +1,402 @@
+"""Component 3 unit tests (Component 3 brief, Section 12)."""
+from __future__ import annotations
+
+import copy
+from dataclasses import replace
+from datetime import timedelta
+
+import pytest
+
+from components.component2 import generate_plan, govern_week
+from components.component2 import config as c2config
+from components.component2.models import HOLD, NORMAL, RACE_WEEK, RECOVERY, TAPER
+from components.component3 import config as C
+from components.component3 import resume, run_weekly_update
+from components.component3.controller import k_rules, k_target_level
+from components.component3.logs import session_ref
+from components.component3.measures import WeekMeasures, chronic, first_break_day, measure_week
+from components.component3.models import DONE, PAUSED, SKIPPED, SessionLog, WeeklyCheckIn
+from components.component3.progression import u1_eligible
+
+from datetime import date
+
+from helpers import make_inputs, riegel_times
+
+PLAN = generate_plan(make_inputs())  # 10K, Standard, 16 weeks, weeks end on Sundays, no taper week
+M_PLAN = generate_plan(make_inputs(target_distance="M", current_weekly_km=35, recovery_answers=(4, 4, 3),
+                                   easy_pace_s_per_km=380, predicted_times_s=riegel_times(1560),
+                                   race_date=date(2027, 4, 11)))  # marathon: 3 taper weeks
+
+
+def perfect(week, frac=1.0, rpe=None, skip=()):
+    """Done logs for every run of the week at planned minutes (x frac)."""
+    out = []
+    for s in week.runs:
+        ref = session_ref(week, s)
+        if s.date in skip:
+            out.append(SessionLog(s.date, ref, SKIPPED))
+            continue
+        r = rpe if rpe is not None else int(C.ZONE_LOAD_RPE[s.main_zone])
+        out.append(SessionLog(s.date, ref, DONE, minutes=s.minutes * frac, rpe=r, km=s.km * frac))
+    return out
+
+
+def ci(week, answers=(4, 4, 4), pain=False, version=1):
+    return WeeklyCheckIn(week.label, answers, pain, version)
+
+
+def fake_measures(**kw):
+    base = dict(actual_load=0.0, actual_minutes=0.0, actual_km=0.0, planned_load=0.0, planned_minutes=100.0,
+                compliance=1.0, error=0.0, hard_rpe_on_target=True, easy_too_hard_count=0, recovery_score=12,
+                recovery_band="High", pain=False, checkin_missing=False, actual_acwr=1.0, missed_sessions=0,
+                done_planned_sessions=0)
+    base.update(kw)
+    return WeekMeasures(**base)
+
+
+def run(plan, logs, checkins, as_of, state=None, **ov):
+    return run_weekly_update(plan, logs, checkins, as_of, state, C.with_overrides(**ov) if ov else C)
+
+
+# --- M rules ---------------------------------------------------------------------
+
+def test_m1_m4_extras_unlogged_and_race_excluded():
+    w = PLAN.weeks[0]
+    runs = w.runs
+    logs = perfect(w, rpe=4)[1:]  # first run unlogged -> skipped (3.1)
+    extra = SessionLog(w.start_date, None, DONE, minutes=30.0, rpe=3, km=None)  # extra run counts
+    m = measure_week(w, logs + [extra], ci(w), [100.0] * 4, PLAN.inputs.easy_pace_s_per_km, C)
+    planned_min = sum(s.minutes for s in runs)
+    actual_min = sum(s.minutes for s in runs[1:]) + 30.0
+    assert m.planned_minutes == pytest.approx(planned_min)
+    assert m.actual_minutes == pytest.approx(actual_min)
+    assert m.actual_load == pytest.approx(sum(s.minutes * 4 for s in runs[1:]) + 90.0)  # M1 = min x RPE
+    assert m.compliance == pytest.approx(actual_min / planned_min)  # B-12: minutes, never load
+    assert m.error == pytest.approx(m.compliance - 1)
+    assert m.missed_sessions == 1
+    assert m.actual_km == pytest.approx(sum(s.km for s in runs[1:]) + 30.0 / (400 / 60))  # B-4
+    race_week = PLAN.weeks[-1]
+    race = next(s for s in race_week.sessions if s.slot == "RACE")
+    race_log = SessionLog(race.date, session_ref(race_week, race), DONE, minutes=45.0, rpe=9)
+    m2 = measure_week(race_week, perfect(race_week) + [race_log], ci(race_week), [100.0] * 4, 400, C)
+    m3 = measure_week(race_week, perfect(race_week), ci(race_week), [100.0] * 4, 400, C)
+    assert m2.actual_load == pytest.approx(m3.actual_load)  # race excluded (A-4)
+
+
+def test_m5_m6_effort_checks():
+    w = next(x for x in PLAN.weeks if x.hard_sessions)
+    hard = w.hard_sessions[0]
+    logs = perfect(w, rpe=3)
+    for i, x in enumerate(logs):
+        if x.date == hard.date:
+            logs[i] = replace(x, rpe=C.ZONE_RPE_RANGE[hard.main_zone][1] + 1)
+    m = measure_week(w, logs, ci(w), [100.0] * 4, 400, C)
+    assert m.hard_rpe_on_target is False
+    easy_long = [s for s in w.runs if s.slot in ("EASY", "LONG")]
+    logs2 = [replace(x, rpe=5) if x.date in {s.date for s in easy_long} else x for x in perfect(w, rpe=3)]
+    m2 = measure_week(w, logs2, ci(w), [100.0] * 4, 400, C)
+    assert m2.easy_too_hard_count == len(easy_long) and m2.hard_rpe_on_target
+    no_hard = PLAN.weeks[0]
+    assert not no_hard.hard_sessions
+    assert measure_week(no_hard, [], ci(no_hard), [100.0] * 4, 400, C).hard_rpe_on_target  # B-2
+
+
+# --- K rules -----------------------------------------------------------------------
+
+def test_k1_worked_example():
+    nxt, this = PLAN.weeks[2], PLAN.weeks[1]
+    d = k_rules(fake_measures(error=-0.42), this, nxt, 2, C)
+    assert d.rules == ["K1"] and d.factor == pytest.approx(0.79) and d.streak_after == 0
+    assert 900 * d.factor == pytest.approx(711)
+
+
+@pytest.mark.parametrize("e,rule", [(-0.10, "K2"), (-0.1001, "K1"), (0.10, "K2"), (0.20, "K3a"),
+                                    (0.2001, "K3b"), (0.0, "K2")])
+def test_deadband_edges(e, rule):
+    d = k_rules(fake_measures(error=e), PLAN.weeks[1], PLAN.weeks[2], 1, C)
+    assert d.rules == [rule]
+    assert d.streak_after == (2 if rule in ("K2", "K3a") else 0)
+
+
+def test_deadband_edges_computed_from_minutes():
+    w = PLAN.weeks[0]
+    for frac, rule in ((0.9, "K2"), (0.8999, "K1")):
+        m = measure_week(w, perfect(w, frac=frac), ci(w), [w.load] * 4, 400, C)
+        assert k_rules(m, w, PLAN.weeks[1], 0, C).rules == [rule]
+
+
+def _step_pair():
+    for a, b in zip(PLAN.weeks, PLAN.weeks[1:]):
+        if b.week_type == NORMAL and b.level_km > a.level_km + 0.1:
+            return a, b
+    raise AssertionError("no V2 step in the test plan")
+
+
+def test_k4_caps_next_level_and_k1_k4_take_lower():
+    this, nxt = _step_pair()
+    d = k_rules(fake_measures(error=0.0, actual_acwr=1.87), this, nxt, 2, C)
+    assert d.rules == ["K2", "K4"] and d.streak_after == 0 and d.cap_level_km == this.level_km
+    assert k_target_level(d, nxt) == ("K4", this.level_km)
+    d2 = k_rules(fake_measures(error=-0.42, actual_acwr=1.87), this, nxt, 2, C)
+    which, level = k_target_level(d2, nxt)
+    assert level == pytest.approx(min(nxt.level_km * 0.79, this.level_km))
+    d3 = k_rules(fake_measures(error=-0.12, actual_acwr=1.87), this, nxt, 2, C)
+    assert k_target_level(d3, nxt) == ("K4", this.level_km)  # 0.94 x next > this week: K4 lower
+
+
+def test_k4_not_on_taper():
+    taper = next(w for w in M_PLAN.weeks if w.week_type == TAPER)
+    d = k_rules(fake_measures(error=0.0, actual_acwr=1.87), PLAN.weeks[0], taper, 2, C)
+    assert "K4" not in d.rules  # F2
+
+
+def test_k4_through_engine():
+    """A runner far above plan: actual ACWR > 1.5 -> next level <= this week's level."""
+    plan = PLAN
+    w = plan.weeks[0]
+    res = run(plan, perfect(w, frac=1.6, rpe=4), [ci(w)], w.end_date + timedelta(days=1))
+    r = res.records[0]
+    assert r.actual_acwr > 1.5 and "K4" in r.rules_fired and "K3b" in r.rules_fired
+    assert res.plan.weeks[1].level_km <= w.level_km + 1e-9
+
+
+# --- H rules ------------------------------------------------------------------------
+
+def test_h1_h2_worked_check():
+    assert chronic([880, 520, 700, 710], C) == pytest.approx(702.5)
+    base = next(w for w in PLAN.weeks if w.pacu_phase == "base" and not w.hard_sessions)
+    week = copy.deepcopy(base, memo={id(base.ctx): base.ctx})
+    k = 1092 / week.load
+    for s in week.sessions:
+        for seg in s.segments:
+            seg.km *= k
+    govern_week(week, [880, 520, 700, 710], c2config)
+    assert week.governor["fired"] and week.governor["load_before"] == pytest.approx(1092)
+    assert 1092 / 702.5 == pytest.approx(1.554, abs=1e-3)
+    assert week.load == pytest.approx(1053.75, abs=0.01)
+    week2 = copy.deepcopy(base, memo={id(base.ctx): base.ctx})
+    for s in week2.sessions:
+        for seg in s.segments:
+            seg.km *= k
+    govern_week(week2, [880, 900, 900, 710], c2config)
+    assert not week2.governor["fired"] and week2.acwr == pytest.approx(1.289, abs=1e-3)
+
+
+def test_h1_uses_actual_loads():
+    w0, w1 = PLAN.weeks[0], PLAN.weeks[1]
+    logs = perfect(w0, frac=0.5, rpe=3) + perfect(w1, rpe=3)
+    res = run(PLAN, logs, [ci(w0), ci(w1)], w1.end_date + timedelta(days=1))
+    s = res.state
+    assert [e.actual_load for e in s.history] == pytest.approx([res.records[0].actual_load,
+                                                               res.records[1].actual_load])
+    nxt = res.plan.weeks[2]
+    expected = (2 * s.baseline_load + s.history[0].actual_load + s.history[1].actual_load) / 4
+    assert nxt.chronic_load == pytest.approx(expected)  # H2: actual history governs next week
+
+
+# --- R rules --------------------------------------------------------------------------
+
+def test_r_priority_pain_beats_low_recovery():
+    w = PLAN.weeks[1]
+    logs = perfect(PLAN.weeks[0]) + perfect(w)
+    res = run(PLAN, logs, [ci(PLAN.weeks[0]), ci(w, (2, 2, 2), pain=True)], w.end_date + timedelta(days=1))
+    r = res.records[1]
+    assert "R1" in r.rules_fired and "R3" not in r.rules_fired
+    assert r.action == "RECOVERY" and res.plan.weeks[2].week_type == RECOVERY
+    assert [a.code for a in r.advisories] == ["PAIN_SEE_PROFESSIONAL"]
+    assert not any(k.startswith("K") for k in r.rules_fired)  # K and U do not run
+
+
+def test_r3_low_recovery():
+    w = PLAN.weeks[1]
+    res = run(PLAN, perfect(PLAN.weeks[0]) + perfect(w), [ci(PLAN.weeks[0]), ci(w, (2, 2, 3))],
+              w.end_date + timedelta(days=1))
+    assert res.records[1].rules_fired[0] == "R3" and res.records[1].action == "RECOVERY"
+    assert res.state.streak == 0
+
+
+def _logs_until(n_weeks):
+    logs, cis = [], []
+    for w in PLAN.weeks[:n_weeks]:
+        logs += perfect(w)
+        cis.append(ci(w))
+    return logs, cis
+
+
+def test_r2_fires_on_day_7_not_day_6():
+    logs, cis = _logs_until(5)
+    last = max(x.date for x in logs)
+    w6 = PLAN.weeks[5]
+    assert last == PLAN.weeks[4].end_date  # long run on the last day of the week
+    assert first_break_day([last + timedelta(days=k) for k in range(1, 7)], logs, PLAN.weeks[0].start_date, C) is None
+    assert first_break_day([last + timedelta(days=7)], logs, PLAN.weeks[0].start_date, C) == last + timedelta(days=7)
+    res6 = run(PLAN, logs, cis, w6.end_date)  # days checked up to Saturday = day 6
+    assert not any("R2" in r.rules_fired for r in res6.records)
+    res7 = run(PLAN, logs, cis, w6.end_date + timedelta(days=1))
+    r = res7.records[-1]
+    assert r.rules_fired == ["R2"] and r.action == "REPLAN" and r.days_since_last_run == 7
+    assert any(n.code == "GOAL_MAY_BE_OPTIMISTIC" for n in r.notes)
+    new = res7.plan
+    assert new.inputs.start_date == w6.end_date + timedelta(days=1)  # B-3
+    assert new.weeks[-1].end_date == PLAN.weeks[-1].end_date  # still ends on race day
+    kms = [e.actual_km for e in res7.state.history[-4:]]
+    assert kms[-1] == 0.0
+    assert new.inputs.current_weekly_km == pytest.approx(sum(kms) / 4)  # 4-week mean (B-9)
+    assert new.inputs.override_entry_minimum  # B-18
+    assert res7.state.plan_version == 2 and len(res7.plan_versions) == 1
+    assert res7.plan_versions[0]["reason"] == "original plan"
+    assert all(w.acwr <= 1.5 + 1e-9 for w in new.weeks)
+
+
+def test_r2_mid_week_in_current_week():
+    """Trailing daily check: a break inside the current (unfinished) week."""
+    logs, cis = _logs_until(5)
+    last = max(x.date for x in logs)
+    res = run(PLAN, logs, cis, last + timedelta(days=8))  # day 7 is inside week 6
+    r = res.records[-1]
+    assert r.rules_fired == ["R2"] and res.state.history[-1].partial in (True, False)
+    assert res.state.plan_version == 2
+
+
+def test_r2_with_no_running_fails_and_pauses():
+    w = PLAN.weeks[0]
+    res = run(PLAN, [], [ci(w)], w.end_date + timedelta(days=1))
+    r = res.records[0]
+    assert r.rules_fired == ["R2", "B-18"] and r.action == "PAUSE"
+    assert res.state.status == PAUSED and any(n.code == "REPLAN_FAILED" for n in r.notes)
+
+
+def test_r1_pause_after_two_pain_checkins_and_resume():
+    w0, w1, w2 = PLAN.weeks[:3]
+    logs = perfect(w0) + perfect(w1)
+    cis = [ci(w0, pain=True), ci(w1, pain=True)]
+    res = run(PLAN, logs, cis, w1.end_date + timedelta(days=1))
+    assert res.records[0].action == "RECOVERY" and res.records[1].action == "PAUSE"
+    assert res.state.status == PAUSED
+    # B-17: a paused week -> PAUSE, rules ["R1"], no plan change, no R2 even with 7+ days off
+    res2 = run(res.plan, logs, cis + [ci(w2)], w2.end_date + timedelta(days=1), res.state)
+    r = res2.records[0]
+    assert r.action == "PAUSE" and r.rules_fired == ["R1"] and r.days_since_last_run >= 7
+    assert res2.plan is res.plan
+    res3 = resume(res2.plan, logs, cis + [ci(w2)], w2.end_date + timedelta(days=1), res2.state)
+    assert res3.state.status == "ACTIVE" and res3.state.plan_version == 2
+    assert res3.plan.inputs.start_date == w2.end_date + timedelta(days=1)
+    assert res3.plan.inputs.injury_flag is False  # latest check-in had no pain
+    assert any(n.code == "RESUMED" for n in res3.notes)
+
+
+def test_resume_needs_paused_plan():
+    with pytest.raises(ValueError):
+        resume(PLAN, [], [], PLAN.weeks[0].end_date, run(PLAN, [], [], PLAN.weeks[0].start_date).state)
+
+
+# --- U1 ---------------------------------------------------------------------------------
+
+def _types():
+    return {t: next(w for w in M_PLAN.weeks if w.week_type == t) for t in (NORMAL, RECOVERY, TAPER, RACE_WEEK)}
+
+
+def test_u1_needs_all_five_conditions():
+    T = _types()
+    this, nxt = M_PLAN.weeks[4], T[NORMAL]
+    ok = fake_measures(recovery_band="High", hard_rpe_on_target=True)
+    assert u1_eligible(3, ok, 6, None, this, nxt, C)
+    assert not u1_eligible(2, ok, 6, None, this, nxt, C)  # streak
+    assert not u1_eligible(3, replace(ok, recovery_band="Moderate"), 6, None, this, nxt, C)  # band
+    assert not u1_eligible(3, replace(ok, hard_rpe_on_target=False), 6, None, this, nxt, C)  # M5
+    assert not u1_eligible(3, ok, 6, 3, this, nxt, C)  # cooldown: 3 weeks since the last U1
+    assert u1_eligible(3, ok, 7, 3, this, nxt, C)  # 4 weeks: allowed
+    for t in (RECOVERY, TAPER, RACE_WEEK):
+        assert not u1_eligible(3, ok, 6, None, this, T[t], C)
+    hold = copy.copy(nxt)
+    hold.spec = replace(nxt.spec, week_type=HOLD)
+    assert not u1_eligible(3, ok, 6, None, this, hold, C)
+    assert not u1_eligible(3, ok, 6, None, hold, nxt, C)  # F3
+
+
+def test_u1_through_engine_steps_forward():
+    plan = PLAN
+    logs, cis, recs, state = [], [], [], None
+    for w in plan.weeks[:8]:
+        w = plan.week(w.label)
+        logs += perfect(w, rpe=3)  # RPE 3 keeps M5 on target and easy runs easy
+        cis.append(ci(w, (4, 4, 4)))
+        res = run(plan, logs, cis, w.end_date + timedelta(days=1), state)
+        plan, state = res.plan, res.state
+        recs += res.records
+    u1 = [r for r in recs if "U1" in r.rules_fired]
+    assert u1, [r.rules_fired for r in recs]
+    first = u1[0]
+    assert first.streak_after == 0 and first.streak_before >= 2
+    assert first.next_level_km_after >= first.next_level_km_before
+    idx = [i for i, r in enumerate(recs) if "U1" in r.rules_fired]
+    assert all(b - a >= 4 for a, b in zip(idx, idx[1:]))  # cooldown
+
+
+# --- F rules and B-1 ----------------------------------------------------------------------
+
+def test_f1_no_change_to_race_week():
+    taper = PLAN.weeks[-2]
+    assert PLAN.weeks[-1].week_type == RACE_WEEK
+    logs, cis = [], []
+    for w in PLAN.weeks:
+        logs += perfect(w, frac=0.7 if w is taper else 1.0)
+        cis.append(ci(w))
+    res = run(PLAN, logs, cis, PLAN.weeks[-1].end_date + timedelta(days=1))
+    r_taper, r_race = res.records[-2], res.records[-1]
+    assert "K1" in r_taper.rules_fired and "F1" in r_taper.rules_fired and r_taper.action == "NONE"
+    assert r_taper.next_load_after == pytest.approx(r_taper.next_load_before)
+    assert r_race.rules_fired == ["F1"] and r_race.next_week_label is None
+
+
+def test_f4_r3_on_recovery_week():
+    rec_i = next(i for i, w in enumerate(PLAN.weeks) if w.week_type == RECOVERY)
+    logs, cis = [], []
+    for w in PLAN.weeks[:rec_i]:
+        logs += perfect(w)
+        cis.append(ci(w, (2, 2, 2) if w is PLAN.weeks[rec_i - 1] else (4, 3, 3)))
+    res = run(PLAN, logs, cis, PLAN.weeks[rec_i - 1].end_date + timedelta(days=1))
+    r = res.records[-1]
+    assert r.rules_fired[:2] == ["R3", "F4"] and r.action == "NONE"
+    assert any(n.code == "ALREADY_RECOVERY" for n in r.notes)
+
+
+def test_r3_on_taper_week_strips_hard_sessions():
+    P = M_PLAN
+    i = next(i for i, w in enumerate(P.weeks) if w.week_type == TAPER)
+    assert P.weeks[i].hard_sessions
+    logs, cis = [], []
+    for w in P.weeks[:i]:
+        logs += perfect(w)
+        cis.append(ci(w, (2, 2, 2) if w is P.weeks[i - 1] else (4, 3, 3)))
+    res = run(P, logs, cis, P.weeks[i - 1].end_date + timedelta(days=1))
+    r = res.records[-1]
+    assert r.rules_fired[:2] == ["R3", "F2"] and r.action == "RECOVERY"
+    t = res.plan.weeks[i]
+    assert t.hard_sessions == [] and t.level_km == pytest.approx(P.weeks[i].level_km)  # B-5
+
+
+def test_b1_missing_checkin():
+    logs, recs, plan, state = [], [], PLAN, None
+    for w in PLAN.weeks[:6]:
+        logs += perfect(w, rpe=3)
+        res = run(plan, logs, [], w.end_date + timedelta(days=1), state)  # no check-ins at all
+        plan, state = res.plan, res.state
+        recs += res.records
+    for r in recs:
+        assert r.recovery_band == "Moderate" and r.recovery_score is None and not r.pain
+        assert "R3" not in r.rules_fired and "U1" not in r.rules_fired
+        assert any(n.code == "NO_CHECKIN" for n in r.notes)
+
+
+def test_validation():
+    w = PLAN.weeks[0]
+    s = w.runs[0]
+    bad = [SessionLog(s.date, None, DONE, minutes=30, rpe=11), SessionLog(s.date, None, DONE, minutes=0, rpe=3),
+           SessionLog(s.date, None, "maybe"), SessionLog(s.date, None, DONE, minutes=30, rpe=3.5)]
+    for b in bad:
+        with pytest.raises(ValueError):
+            run(PLAN, [b], [], w.end_date + timedelta(days=1))
+    early = SessionLog(w.start_date - timedelta(days=3), None, DONE, minutes=30, rpe=3)
+    res = run(PLAN, [early] + perfect(w), [ci(w)], w.end_date + timedelta(days=1))
+    assert [n.code for n in res.notes] == ["LOG_OUTSIDE_PLAN"]
