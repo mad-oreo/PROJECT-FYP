@@ -50,6 +50,8 @@ def hard_needed(spec: WeekSpec, ctx: PlanContext) -> int:
     cfg = ctx.cfg
     if spec.hard_paused:  # OWN DESIGN (A-9)
         return 0
+    if spec.hard_stripped:  # Component 3, OWN DESIGN (B-5)
+        return 0
     # OWN DESIGN (A-2, A-18); P4
     if spec.week_type in (HOLD, RECOVERY) or spec.pacu_phase in ("base", "hold"):
         return 0
@@ -547,6 +549,10 @@ def build_week(spec: WeekSpec, ctx: PlanContext, history: Sequence[Week], all_sp
                     s.add_trace("A-9")
                     s.add_note("HARD_PAUSED_INJURY", "Hard session paused while an injury or illness "
                                                      "is reported (A-9).")
+                elif spec.hard_stripped:
+                    s.add_trace("C3:B-5")
+                    s.add_note("HARD_STRIPPED_C3", "Hard session made easy by the weekly check-in; "
+                                                   "this week's volume is kept (Component 3, B-5).")
                 elif spec.week_type == HOLD:
                     s.add_trace("A-18")
                 elif spec.pacu_phase == "base":
@@ -610,4 +616,8 @@ def build_week(spec: WeekSpec, ctx: PlanContext, history: Sequence[Week], all_sp
     enforce_p6(week, spec.level_km, cfg)
     refresh_week(week, cfg)
     week.add_trace("S6")
+    if spec.c3_rules:  # Component 3 changes (Section 7.2), empty otherwise
+        week.add_trace(*spec.c3_rules)
+    for m in spec.c3_notes:
+        week.add_note(m.code, m.message)
     return week

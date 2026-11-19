@@ -163,7 +163,8 @@ def govern_week(week: Week, previous_loads: Sequence[float], config: Any) -> Wee
     chronic = chronic_load(previous_loads, cfg)
     refresh_week(week, cfg)
     week.chronic_load = chronic
-    week.governor = {"fired": False, "factor": 1.0, "iterations": 0}
+    # load_before: the week's load before any G2 cut (Component 3 logs the pre-governor ACWR)
+    week.governor = {"fired": False, "factor": 1.0, "iterations": 0, "load_before": week.load}
     week.add_trace("G1", "G4")
     cap, tol = cfg.ACWR_CAP, cfg.ACWR_TOLERANCE
 
@@ -206,7 +207,8 @@ def govern_week(week: Week, previous_loads: Sequence[float], config: Any) -> Wee
         raise RuntimeError(f"Week {week.label}: governor could not bring ACWR to {cap}.")
 
     week.acwr = week.load / chronic
-    week.governor = {"fired": True, "factor": factor, "iterations": iterations}
+    week.governor = {"fired": True, "factor": factor, "iterations": iterations,
+                     "load_before": week.governor["load_before"]}
     week.add_trace("G2", "G3", "A-42", "A-48")
     week.add_note("G2", f"ACWR was {acwr_before:.3f} (> {cap}); the week was cut by factor {factor:.3f} "
                         f"to ACWR {week.acwr:.3f} (G2).")
