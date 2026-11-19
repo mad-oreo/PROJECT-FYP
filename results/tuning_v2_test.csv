@@ -1,0 +1,11 @@
+Model,Group,n,MAE,RMSE,MAPE (%),R2
+"XGBoost (squared), fine search (CHOSEN on CV)",All,19380,11.104,14.173,3.923,0.823
+"XGBoost (squared), fine search (CHOSEN on CV)",Has PB,16809,10.297,12.923,3.633,0.852
+"XGBoost (squared), fine search (CHOSEN on CV)",First-timer,2571,16.381,20.546,5.815,0.639
+"Current model (notebook 02, HGB)",All,19380,11.122,14.195,3.93,0.822
+"Current model (notebook 02, HGB)",Has PB,16809,10.324,12.958,3.644,0.851
+"Current model (notebook 02, HGB)",First-timer,2571,16.341,20.52,5.802,0.64
+Linear regression,All,19380,12.403,16.17,4.418,0.77
+Linear regression,Has PB,16809,11.071,13.954,3.932,0.828
+Linear regression,First-timer,2571,21.115,26.416,7.593,0.403
+Mean predictor,All,19380,27.369,33.682,9.869,-0.0
