@@ -179,7 +179,7 @@ def direction_check(records: list[AdjustmentRecord], cfg: Any = c3config) -> dic
 
 def as_run_loads(run: SimRun) -> list[tuple[date, float, float]]:
     """(week end, planned load as given to the runner, planned level km), in date order."""
-    return sorted((r.week_end, r.planned_load, r.planned_level_km) for r in run.records)
+    return sorted((r.week_end, r.planned_load, r.planned_km) for r in run.records)
 
 
 def metrics(run: SimRun, cfg: Any = c3config) -> dict[str, Any]:
@@ -205,6 +205,24 @@ def metrics(run: SimRun, cfg: Any = c3config) -> dict[str, Any]:
     replan_warn = sum(1 for r in recs if "R2" in r.rules_fired for n in r.notes if n.code in warn_codes)
     replan_warn += sum(1 for c in run.resume_notes if c in warn_codes)
     d = direction_check(recs, cfg) if run.mode == "pacu" else {"pass": 0, "tie": 0, "fail": 0, "excluded": 0}
+    # prescribed next-week load against the runner's ACTUAL history (H1), for every mode, so open_loop's
+    # exposure is comparable with the controllers' (its own planned ACWR uses planned history)
+    hist = [run.state.baseline_load] * cfg.CHRONIC_WINDOW_WEEKS
+    vs_actual = []
+    for r in sorted(recs, key=lambda x: x.week_end):
+        hist.append(r.actual_load)
+        chronic = sum(hist[-cfg.CHRONIC_WINDOW_WEEKS:]) / cfg.CHRONIC_WINDOW_WEEKS
+        if r.next_load_after is not None and chronic > 0 and r.action not in ("REPLAN", "PAUSE"):
+            vs_actual.append(r.next_load_after / chronic)
+    # plan collapse: km given in the last 4 weeks before race day vs the original plan
+    orig_km = {w.end_date: w.km for w in run.original.weeks}
+    last4 = [(end, km) for end, _, km in given if end in orig_km][-4:]
+    end_ratio = (sum(km for _, km in last4) / sum(orig_km[e] for e, _ in last4)) if last4 else None
+    short_easy = sum(1 for w in run.plan.weeks for s in w.sessions
+                     if s.has_note("EASY_RUN_UNDER_30_MIN"))
+    paused_week = [r for r in recs if any(n.code == "PLAN_PAUSED" and "until resume" in n.message for n in r.notes)]
+    u1_steps = [r for r in u1 if r.action == "STEP_FORWARD"]
+    u1_next_up = [r for r in u1_steps if (r.next_level_km_after or 0) > (r.next_level_km_before or 0) + 1e-6]
     return {
         "max_actual_acwr": max(acwr_actual) if acwr_actual else None,
         "max_planned_acwr": max(planned_acwr) if planned_acwr else None,
@@ -214,14 +232,20 @@ def metrics(run: SimRun, cfg: Any = c3config) -> dict[str, Any]:
         "rmse": rmse, "pdv": pdv,
         **{f"n_{k}": v for k, v in counts.items()},
         "n_K_guard": sum(1 for r in recs if "B-25" in r.rules_fired),
-        "n_U1_step": sum(1 for r in u1 if r.action == "STEP_FORWARD"),
-        "n_U1_governor_cut": sum(1 for r in u1 if r.action == "STEP_FORWARD" and r.governor_fired),
+        "n_U1_step": len(u1_steps),
+        "n_U1_next_raised": len(u1_next_up),
+        "n_U1_governor_cut": sum(1 for r in u1_next_up if r.governor_fired),
+        "n_R1_pain": counts["R1"] - len(paused_week),
+        "max_prescribed_acwr_vs_actual": max(vs_actual) if vs_actual else None,
+        "prescribed_vs_actual_over_cap": sum(1 for a in vs_actual if a > cfg.ACWR_CAP + 1e-6),
+        "end_km_ratio": end_ratio,
+        "short_easy_runs_final_plan": short_easy,
         "n_replan": len(replans) + sum(1 for c in run.resume_notes if c == "RESUMED"),
         "n_replan_warning": replan_warn,
         "n_replan_failed": sum(1 for r in recs for n in r.notes if n.code == "REPLAN_FAILED")
         + sum(1 for c in run.resume_notes if c == "REPLAN_FAILED"),
         "n_pause_weeks": sum(1 for r in recs if r.action == "PAUSE"),
-        "peak_level_km": max((lvl for _, _, lvl in given), default=0.0),
+        "peak_km_given": max((km for end, _, km in given if end in orig_km), default=0.0),
         "peak_target_km": run.original.context.peak_target_km,
         "weeks_with_running": sum(1 for r in recs if r.week_type != RACE_WEEK and r.actual_minutes > 0),
         "weeks_processed": len(recs),

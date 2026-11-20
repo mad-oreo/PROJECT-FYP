@@ -60,9 +60,9 @@ def test_conformance(pid, scenario):
     for r in run.records:
         if r.next_planned_acwr is not None:
             assert r.next_planned_acwr <= C.ACWR_CAP + 1e-9, r.week_label  # planned ACWR <= 1.5
-        assert r.rules_fired, r.week_label  # non-empty (K2 for a plain week)
-        if r.action == "NONE" and not set(r.rules_fired) - {"K2"}:
-            assert r.rules_fired == ["K2"]
+        assert r.rules_fired and "NONE" not in r.rules_fired, r.week_label  # every week names its rules
+        if any(n.code == "PLAN_PAUSED" and "until resume" in n.message for n in r.notes):
+            assert r.rules_fired == ["R1"] and r.action == "PAUSE"  # B-17 paused week
     _conforms(run.plan)  # every Component 2 check on the adapted plan
     d = direction_check(run.records)
     assert d["fail"] == 0, d  # B-16 (ties = governor already below the K1 target, see report)
@@ -124,7 +124,7 @@ def test_sc8_generator_only_valid_logs_and_some_skips():
 
 @pytest.mark.parametrize("scenario", SCENARIOS)
 def test_open_loop_never_changes_the_plan(scenario):
-    for pid in ("P01", "P08", "P13"):
+    for pid in OK_IDS:
         run = sim(pid, scenario, "open_loop")
         assert plan_to_json(run.plan) == plan_to_json(original(pid))
         assert all(r.action == "NONE" and r.rules_fired == [] for r in run.records)
@@ -132,7 +132,7 @@ def test_open_loop_never_changes_the_plan(scenario):
 
 @pytest.mark.parametrize("scenario", SCENARIOS)
 def test_catch_up_never_applies_r_u_n_rules(scenario):
-    for pid in ("P01", "P08", "P13"):
+    for pid in OK_IDS:
         run = sim(pid, scenario, "catch_up")
         for r in run.records:
             assert set(r.rules_fired) <= {"CATCHUP"}, r.rules_fired
@@ -177,3 +177,15 @@ def test_cli_replay_matches_simulation(tmp_path):
     want = [(r.week_label, r.plan_version, r.action, r.rules_fired) for r in run.records]
     assert got == want
     assert out["state"]["plan_version"] == 2
+
+
+def test_b25_guard_keeps_the_unchanged_week():
+    """B-25: where the eased week would govern heavier than the unchanged week, the unchanged
+    week is kept (a tie); with the guard off the same run has direction-check fails."""
+    run = sim("P08", "SC4")
+    guarded = [r for r in run.records if "B-25" in r.rules_fired]
+    assert guarded
+    for r in guarded:
+        assert r.action == "NONE" and r.next_load_after == pytest.approx(r.next_load_counterfactual)
+    raw = simulate("P08", PERSONAS["P08"], "SC4", "pacu", 0, original=original("P08"), K_GOVERNOR_GUARD=False)
+    assert direction_check(raw.records)["fail"] >= 1

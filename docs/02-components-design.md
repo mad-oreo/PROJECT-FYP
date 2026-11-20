@@ -120,13 +120,17 @@ crisp rules C1–C4. Fuzzy smoothing of the band edges is future work only.
 **Stretch / future work:** a **Differential Evolution** controller (demoted).
 
 ### Load currency
+- **Adherence is measured in minutes** (B-12, Nov 2026): compliance = logged minutes ÷
+  planned minutes; this is the signal the K rules act on. Reason: Component 2 plans load
+  with midpoint RPE (e.g. Z2 = 3.5) but runners log whole numbers, so comparing loads would
+  read a perfect runner as about 12% under plan.
 - **session-RPE** = Borg CR10 rating × session duration in minutes, summed across
-  the week into **arbitrary units (AU)**. This is the load signal the controller
-  acts on.
+  the week into **arbitrary units (AU)**. It is used only for the ACWR safety history
+  (M9, H1, H2).
 
 ### Control logic
-- Each week, the controller compares logged load against the plan and outputs a
-  scaling signal for the next week.
+- Each week, the controller compares logged minutes against the plan and outputs a
+  scaling signal for the next week (K1: f = 1 + 0.5 e, only when e < -0.10).
 - **Adjustment polarity: easing.** Skipping sessions → an **easier** next week.
   **[Naji's own design]** — this is deliberately *different* from Connor et al.'s
   *make-up* polarity (where missed load is added back). The choice of polarity and

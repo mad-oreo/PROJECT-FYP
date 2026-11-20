@@ -98,6 +98,7 @@ class AdjustmentRecord:
     week_end: date
     week_type: str
     planned_level_km: float
+    planned_km: float  # post-governor km actually given (A-31 definition)
     planned_load: float
     planned_minutes: float
     actual_load: float

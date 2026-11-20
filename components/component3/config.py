@@ -27,7 +27,10 @@ from components.component2 import config as c2
 # LIT: Zhou & Zhou (2025): ACWR > 1.5 used as their high-risk threshold.
 ACWR_CAP = c2.ACWR_CAP
 # M9, H1: ACWR = this week / mean of the previous 4 weeks. FROM COMPONENT 2 (G1).
-# LIT: Smyth et al. (2022): their acute:chronic ratio definition.
+# LIT: Smyth et al. (2022): ACR = current week / 4-week rolling average, which Smyth attribute
+# to Barros et al. (2017) and Bowen et al. (2019) (cite as secondary) and compute on distance, not
+# session-RPE. Supports the 4-week window only. Component 2 tags the same window OWN DESIGN (A-42);
+# the two tags should be reconciled (decision for Naji).
 CHRONIC_WINDOW_WEEKS = c2.CHRONIC_WINDOW_WEEKS
 # M7: recovery bands Low 3-7, Moderate 8-11, High 12-15. FROM COMPONENT 2 (A-34).
 RECOVERY_LOW_MAX = c2.RECOVERY_LOW_MAX

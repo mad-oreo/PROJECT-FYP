@@ -87,7 +87,7 @@ def _validate_checkin(c: WeeklyCheckIn, cfg: Any) -> None:
 def _record(w: Week, m: WeekMeasures, state: ControllerState, m8: int) -> AdjustmentRecord:
     return AdjustmentRecord(
         week_label=w.label, plan_version=state.plan_version, week_start=w.start_date, week_end=w.end_date,
-        week_type=w.week_type, planned_level_km=w.level_km, planned_load=m.planned_load,
+        week_type=w.week_type, planned_level_km=w.level_km, planned_km=w.km, planned_load=m.planned_load,
         planned_minutes=m.planned_minutes, actual_load=m.actual_load, actual_minutes=m.actual_minutes,
         actual_km=m.actual_km, compliance=m.compliance, error=m.error, actual_acwr=m.actual_acwr,
         recovery_score=m.recovery_score, recovery_band=m.recovery_band, pain=m.pain, days_since_last_run=m8,
@@ -187,12 +187,17 @@ def resume(plan: PlanResult, logs: Sequence[SessionLog], checkins: Sequence[Week
     logs_k, _ = split_outside_plan(logs, state.plan_start)
     w = _next_unprocessed(plan, state)
     day = as_of - timedelta(days=1)
+    saved = (len(state.history), len(state.processed_weeks), state.last_processed_end)
     if w is not None and w.start_date <= day:  # the week in progress
         m = measure_week(w, logs_k, None, h1_loads(state, cfg), plan.inputs.easy_pace_s_per_km, cfg, until=day)
         _add_history(state, w, m, partial=w.end_date >= as_of)
     rp = replan(plan, state, as_of, cfg)
     notes = list(res.notes) + rp.notes
     if rp.plan is None:
+        # roll back the partial week: it stays unprocessed and gets its PAUSE record when it ends (B-17)
+        del state.history[saved[0]:]
+        del state.processed_weeks[saved[1]:]
+        state.last_processed_end = saved[2]
         notes.append(Message("STILL_PAUSED", "The plan stays paused (R1)."))
         return UpdateResult(plan, res.records, state, list(state.plan_versions), notes)
     _archive(state, plan, day)
@@ -225,6 +230,13 @@ def _r2(plan: PlanResult, w: Week, d: date, logs: Sequence[SessionLog], checkins
     rec.notes.append(Message("GOAL_MAY_BE_OPTIMISTIC", f"No run for {cfg.BREAK_DAYS} days or more "
                                                        f"(break detected on {d.isoformat()}). Your goal may now "
                                                        f"be optimistic (R2)."))
+    if checkin is not None:  # B-26: a break never hides a pain report
+        state.consecutive_pain = state.consecutive_pain + 1 if checkin.pain else 0
+        if checkin.pain:
+            rec.advisories.append(PAIN_ADVISORY)
+            rec.notes.append(Message("PAIN_WITH_BREAK", "Pain was reported in the week of the break: the "
+                                                        "re-plan pauses hard sessions (injury flag) and the pain "
+                                                        "advisory is kept (B-26)."))
     state.streak, state.last_u1_index, state.m8_reset = 0, None, d
     rec.streak_after = 0
     nxt_before = _week_after(plan, w)

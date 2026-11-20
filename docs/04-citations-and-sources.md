@@ -32,7 +32,7 @@ against the file — check before citing; **[FLAG]** = has an open issue (see be
 |---|---|---|---|
 | `Quantitative_Analysis_of_92_12_Week.md` | Knopp et al. (2024), *Sports Medicine – Open* | Five-zone intensity model; volume/intensity benchmarks for recreational plans | **[READ]** [FLAG] |
 | `A_reinforcement_learning_-_enabled_system_for_personalised.md` | Zhou & Zhou (2025) | Source for ACWR 1.5 cap; RL-enabled personalised training (context) | **[READ]** |
-| `Adaptive_Athlete_Training_Plan_Generation.md` | Connor et al. (2022) *(verify)* | Closed-loop controller **architecture** for Component 3 | **[VERIFY]** |
+| `Adaptive_Athlete_Training_Plan_Generation.md` | Connor, Beato & O'Neill (2022), *Journal of Science and Medicine in Sport*, 25, 351-355 (authors, journal and pages checked against the corpus file header, 21 Nov 2026) | Closed-loop controller **architecture** for Component 3; catch-up baseline; noise model (Gaussian, SD = 50% of session load); 30 simulations; RMSE and PΔv; load in any unit. Context is team sport, not distance running: say so in the thesis | Verified (bibliographic details) |
 | `DDPG-LSTM_Framework_for_Personalized_Athlete_Training_Plan.md` | Wu, J. (2025), *Informatica* 49 | DDPG-LSTM — **scoped out**; future work / related work | **[READ]** |
 | `gradient_boost_paper1.md`, `Using_ML_to_support_marathon_runners.md` | Smyth et al. (2022) | Six ML algos, Gradient Boosting best; ACWR disruption risk + CBR plan rec | **[READ]** [CH2] |
 | `Running_Pace_Adjustment_..._Fuzzy_Logic_and_Machine_Learning.md` | Dziomdziora & Taibi (2022) *(verify)* | Precedent for **fuzzy logic** in training (technique only) | **[VERIFY]** |

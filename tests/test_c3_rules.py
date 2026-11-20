@@ -251,11 +251,74 @@ def test_r2_fires_on_day_7_not_day_6():
 def test_r2_mid_week_in_current_week():
     """Trailing daily check: a break inside the current (unfinished) week."""
     logs, cis = _logs_until(5)
+    w5, w6 = PLAN.weeks[4], PLAN.weeks[5]
+    logs = [x for x in logs if x.date != w5.end_date]  # no long run on week 5's last day
     last = max(x.date for x in logs)
-    res = run(PLAN, logs, cis, last + timedelta(days=8))  # day 7 is inside week 6
+    d = last + timedelta(days=7)
+    assert w6.start_date <= d < w6.end_date  # day 7 falls inside week 6
+    res = run(PLAN, logs, cis, d + timedelta(days=1))
     r = res.records[-1]
-    assert r.rules_fired == ["R2"] and res.state.history[-1].partial in (True, False)
+    assert r.rules_fired == ["R2"] and r.week_label == w6.label
+    assert res.state.history[-1].partial is True and res.state.last_processed_end == w6.end_date
     assert res.state.plan_version == 2
+    later = run(res.plan, logs, cis, w6.end_date + timedelta(days=1), res.state)
+    assert later.state.history[len(res.state.history) - 1].partial is False  # re-counted once week 6 ended
+
+
+def test_r2_with_pain_keeps_the_pain_advisory():
+    """B-26: a break in a week whose check-in reports pain keeps the R1 advisory."""
+    logs, cis = _logs_until(5)
+    w6 = PLAN.weeks[5]
+    res = run(PLAN, logs, cis + [ci(w6, pain=True)], w6.end_date + timedelta(days=1))
+    r = res.records[-1]
+    assert "R2" in r.rules_fired and [a.code for a in r.advisories] == ["PAIN_SEE_PROFESSIONAL"]
+    assert res.plan.inputs.injury_flag is True and res.state.consecutive_pain == 1
+
+
+def test_failed_mid_week_resume_keeps_the_week_unprocessed():
+    w0, w1 = PLAN.weeks[0], PLAN.weeks[1]
+    res = run(PLAN, [], [ci(w0)], w0.end_date + timedelta(days=1))  # no running: R2 fails, paused (B-18)
+    assert res.state.status == PAUSED
+    n = len(res.state.history)
+    r2 = resume(res.plan, [], [ci(w0)], w1.start_date + timedelta(days=3), res.state)
+    assert r2.state.status == PAUSED and any(m.code == "STILL_PAUSED" for m in r2.notes)
+    assert len(r2.state.history) == n
+    r3 = run(r2.plan, [], [ci(w0)], w1.end_date + timedelta(days=1), r2.state)
+    assert [x.week_label for x in r3.records] == [w1.label] and r3.records[0].action == "PAUSE"  # B-17
+
+
+def test_n1_easy_runs_too_hard():
+    w = PLAN.weeks[0]
+    logs = [replace(x, rpe=5) for x in perfect(w)]  # every easy/long run at RPE 5
+    res = run(PLAN, logs, [ci(w)], w.end_date + timedelta(days=1))
+    r = res.records[0]
+    assert "N1" in r.rules_fired and any(n.code == "EASY_RUNS_TOO_HARD" for n in r.notes)
+
+
+def test_n2_consider_new_prediction():
+    logs, cis, plan, state, recs = [], [], PLAN, None, []
+    for w in PLAN.weeks[:2]:
+        w = plan.week(w.label)
+        logs += perfect(w, frac=0.6)
+        cis.append(ci(w))
+        res = run(plan, logs, cis, w.end_date + timedelta(days=1), state)
+        plan, state = res.plan, res.state
+        recs += res.records
+    assert all("N2" in r.rules_fired for r in recs)
+    assert any(n.code == "CONSIDER_NEW_PREDICTION" for n in recs[-1].notes)
+    res = run(PLAN, perfect(PLAN.weeks[0], frac=0.75), [ci(PLAN.weeks[0])], PLAN.weeks[0].end_date + timedelta(days=1))
+    assert "N2" not in res.records[0].rules_fired  # 0.75 >= 0.70
+
+
+def test_no_planned_minutes_skips_k_rules():
+    plan = copy.deepcopy(PLAN, memo={id(PLAN.context.cfg): PLAN.context.cfg})
+    w = plan.weeks[0]
+    w.sessions = []  # a week with no planned run
+    extra = [SessionLog(w.start_date + timedelta(days=k), None, DONE, minutes=30.0, rpe=3) for k in (1, 4)]
+    res = run(plan, extra, [ci(w)], w.end_date + timedelta(days=1))
+    r = res.records[0]
+    assert r.compliance is None and any(n.code == "NO_PLANNED_LOAD" for n in r.notes)
+    assert not any(k.startswith("K") for k in r.rules_fired) and r.streak_after == r.streak_before
 
 
 def test_r2_with_no_running_fails_and_pauses():

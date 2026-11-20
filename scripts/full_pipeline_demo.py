@@ -145,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
                 lines.append(f"| {sc} | {mt['weeks_processed']} | {mt['n_K1']} | {mt['n_K3b']} | {mt['n_K4']} | "
                              f"{mt['n_U1']} | {mt['n_R2']} | {mt['max_actual_acwr']:.2f} | "
                              f"{mt['max_planned_acwr']:.2f} | {mt['dir_pass']}/{mt['dir_tie']}/{mt['dir_fail']} | "
-                             f"{mt['rmse']:.0f} | {mt['peak_level_km']:.1f} |")
+                             f"{mt['rmse']:.0f} | {mt['peak_km_given']:.1f} |")
                 out.append({"runner": row["runner_id"], "label": label, "distance": dist, "scenario": sc,
                             "predicted_marathon_min": round(m_min, 1), "actual_min": float(row[TARGET]),
                             "capacity": plan.capacity, "N": plan.N,
