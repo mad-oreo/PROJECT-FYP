@@ -1,0 +1,6 @@
+Inputs,n inputs,CV MAE,Test MAE,Test MAE has PB,Test MAE first-timer
+Current 11 inputs (app model),11,11.13,11.12,10.32,16.34
++ VO2max,12,11.12,11.11,10.31,16.36
+"+ VO2max, previous marathons",13,11.12,11.13,10.32,16.37
++ fitness + 12 training-habit columns,25,11.05,11.05,10.24,16.35
++ every non-leaking column,32,10.98,10.97,10.14,16.34
