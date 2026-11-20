@@ -11,7 +11,7 @@ Run from the project root:  python scripts/full_pipeline_demo.py [--model models
    Riegel is what the code uses today.
 3. Component 2 builds a marathon plan (and a half-marathon plan for the median runner).
 4. Component 3 runs the plan week by week under SC1 (perfect), SC2 (misses one session a
-   week), SC4 (steady 70%) and SC8 (random disturbance, seed 0), pacu mode.
+   week), SC4 (steady 70%) and SC8 (random disturbance, seed 0), adaptive mode.
 
 DEMO INPUTS (not design rules, chosen only so Component 2 has every input it needs; the
 dataset has no easy pace, recovery answers or dates): easy pace = predicted marathon pace
@@ -135,12 +135,12 @@ def main(argv: list[str] | None = None) -> int:
                       f"G2 fired {s['g2_fire_count']}x, max ACWR {s['max_acwr']:.2f}, plan easy share "
                       f"{s['plan_easy_share'] * 100:.0f}%. Warnings: "
                       f"{', '.join(m.code for m in plan.warnings) or 'none'}.", "",
-                      "Component 3 (pacu mode):", "",
+                      "Component 3 (adaptive mode):", "",
                       "| scenario | weeks | K1 | K3b | K4 | U1 | R2 | max actual ACWR | max planned ACWR | "
                       "dir pass/tie/fail | RMSE vs plan | peak km |",
                       "|---|---|---|---|---|---|---|---|---|---|---|---|"]
             for sc in SCENARIOS:
-                run = simulate(row["runner_id"], inputs, sc, "pacu", 0, original=plan)
+                run = simulate(row["runner_id"], inputs, sc, "adaptive", 0, original=plan)
                 mt = metrics(run)
                 lines.append(f"| {sc} | {mt['weeks_processed']} | {mt['n_K1']} | {mt['n_K3b']} | {mt['n_K4']} | "
                              f"{mt['n_U1']} | {mt['n_R2']} | {mt['max_actual_acwr']:.2f} | "
@@ -152,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
                             "metrics": {k: (round(v, 3) if isinstance(v, float) else v) for k, v in mt.items()},
                             "messages": [r.user_message for r in run.records]})
             lines.append("")
-            ex = simulate(row["runner_id"], inputs, "SC2", "pacu", 0, original=plan)
+            ex = simulate(row["runner_id"], inputs, "SC2", "adaptive", 0, original=plan)
             lines += ["Example week-by-week messages (SC2):", ""]
             for r in ex.records[:6]:
                 lines.append(f"- Week {r.week_label}: planned {r.planned_minutes:.0f} min, done "

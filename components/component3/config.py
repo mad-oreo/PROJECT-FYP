@@ -59,9 +59,10 @@ RPE_MAX = 10
 # ---------------------------------------------------------------------------
 # "open_loop": no adjustments (offline baseline). "catch_up": proportional baseline,
 # missed minutes added to next week. LIT: Connor et al. (2022), adapted to week
-# level, OWN DESIGN (B-6). "pacu": all Section 4 rules (default).
-CONTROLLER_MODE = "pacu"
-CONTROLLER_MODES = ("open_loop", "catch_up", "pacu")
+# level, OWN DESIGN (B-6). "adaptive": all Section 4 rules, the proposed
+# controller (default; called "pacu" in the Component 3 brief, Section 8).
+CONTROLLER_MODE = "adaptive"
+CONTROLLER_MODES = ("open_loop", "catch_up", "adaptive")
 # catch_up floor: a target of 0 min is built as this tiny factor, because
 # Component 2 cannot build a 0 km week. DEFINITION (numerical stand-in for 0)
 CATCHUP_FLOOR_FACTOR = 1e-3

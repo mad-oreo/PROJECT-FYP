@@ -16,7 +16,7 @@ Reading the Component 3 tables: *max actual ACWR* is the runner's logged load ra
 
 Status OK, capacity Progressive (C3), N = 18 weeks, hold weeks 0, peak 67.3 / target 75 km, G2 fired 2x, max ACWR 1.49, plan easy share 87%. Warnings: none.
 
-Component 3 (pacu mode):
+Component 3 (adaptive mode):
 
 | scenario | weeks | K1 | K3b | K4 | U1 | R2 | max actual ACWR | max planned ACWR | dir pass/tie/fail | RMSE vs plan | peak km |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -48,7 +48,7 @@ Status **BELOW_ENTRY_MINIMUM**: TRY_5K; TRY_10K; TRY_HM; CHOOSE_LATER_RACE. Comp
 
 Status OK, capacity Standard (C4), N = 18 weeks, hold weeks 0, peak 39.2 / target 45 km, G2 fired 3x, max ACWR 1.50, plan easy share 87%. Warnings: none.
 
-Component 3 (pacu mode):
+Component 3 (adaptive mode):
 
 | scenario | weeks | K1 | K3b | K4 | U1 | R2 | max actual ACWR | max planned ACWR | dir pass/tie/fail | RMSE vs plan | peak km |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -80,7 +80,7 @@ Status **BELOW_ENTRY_MINIMUM**: TRY_5K; TRY_10K; TRY_HM; CHOOSE_LATER_RACE. The 
 
 Status OK, capacity Standard (C4), N = 18 weeks, hold weeks 0, peak 39.2 / target 45 km, G2 fired 3x, max ACWR 1.50, plan easy share 87%. Warnings: none.
 
-Component 3 (pacu mode):
+Component 3 (adaptive mode):
 
 | scenario | weeks | K1 | K3b | K4 | U1 | R2 | max actual ACWR | max planned ACWR | dir pass/tie/fail | RMSE vs plan | peak km |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -108,7 +108,7 @@ Example week-by-week messages (SC2):
 
 Status OK, capacity Progressive (C3), N = 18 weeks, hold weeks 0, peak 70.8 / target 75 km, G2 fired 2x, max ACWR 1.50, plan easy share 86%. Warnings: none.
 
-Component 3 (pacu mode):
+Component 3 (adaptive mode):
 
 | scenario | weeks | K1 | K3b | K4 | U1 | R2 | max actual ACWR | max planned ACWR | dir pass/tie/fail | RMSE vs plan | peak km |
 |---|---|---|---|---|---|---|---|---|---|---|---|

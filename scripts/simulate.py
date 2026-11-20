@@ -3,7 +3,7 @@
 Run from the project root:  python scripts/simulate.py [--workers N]
 
 Every Component 2 persona with status OK x every scenario (SC1-SC8) x every
-controller mode (open_loop, catch_up, pacu). SC8 runs 30 seeded times per persona
+controller mode (open_loop, catch_up, adaptive). SC8 runs 30 seeded times per persona
 and mode. Writes
   reports/c3_simulation.md            summary tables (results only, no verdicts)
   reports/c3_simulation.csv           one row per persona x scenario x mode (SC8 aggregated)
@@ -35,15 +35,15 @@ from personas.loader import all_personas  # noqa: E402
 
 REPORTS = ROOT / "reports"
 TRACES = REPORTS / "c3_traces"
-MODES = ("open_loop", "catch_up", "pacu")
+MODES = ("open_loop", "catch_up", "adaptive")
 SUM_KEYS = ("dir_pass", "dir_tie", "dir_fail", "dir_excluded", "planned_acwr_over_cap")
 
 
 def _job(args: tuple[str, str, str, int]) -> tuple[tuple[str, str, str, int], dict[str, Any], list[dict], dict]:
     pid, scenario, mode, seed = args
     personas = {m["id"]: i for m, i in all_personas()}
-    if mode == "pacu_noguard":  # B-25 guard off: direction check only, no trace
-        run = simulate(pid, personas[pid], scenario, "pacu", seed, K_GOVERNOR_GUARD=False)
+    if mode == "adaptive_noguard":  # B-25 guard off: direction check only, no trace
+        run = simulate(pid, personas[pid], scenario, "adaptive", seed, K_GOVERNOR_GUARD=False)
         return args, metrics(run), [], None
     run = simulate(pid, personas[pid], scenario, mode, seed)
     trace = None
@@ -103,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
     jobs = []
     for pid in ok:
         for sc in SCENARIOS:
-            for mode in MODES + ("pacu_noguard",):
+            for mode in MODES + ("adaptive_noguard",):
                 for seed in (range(C.SC8_RUNS) if sc == "SC8" else (0,)):
                     jobs.append((pid, sc, mode, seed))
     results: dict[tuple, dict[str, Any]] = {}
@@ -156,8 +156,8 @@ def main(argv: list[str] | None = None) -> int:
         f"- Scenarios: {', '.join(f'{s} {SCENARIO_NAMES[s]}' for s in SCENARIOS)}.",
         f"- Modes: {', '.join(MODES)}. SC8 = {C.SC8_RUNS} seeded runs per persona and mode "
         f"(noise SD {C.SC8_NOISE_SD} of planned minutes).",
-        f"- Total simulated runs: {len(results) - len(runs_of('pacu_noguard'))} (plus "
-        f"{len(runs_of('pacu_noguard'))} pacu runs with the B-25 guard off, used only for the direction check).",
+        f"- Total simulated runs: {len(results) - len(runs_of('adaptive_noguard'))} (plus "
+        f"{len(runs_of('adaptive_noguard'))} adaptive runs with the B-25 guard off, used only for the direction check).",
         "- **The runners are scripted scenarios, not real logs**, and the plans come from synthetic persona "
         "inputs. The numbers test the controller's rules and safety behaviour, not real-world outcomes.",
         f"- Controller constants: KP {C.KP}, DEADBAND {C.DEADBAND}, OVERDO_STREAK_MAX {C.OVERDO_STREAK_MAX}, "
@@ -172,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
         "",
     ]
     rows = []
-    for mode in MODES + ("pacu_noguard",):
+    for mode in MODES + ("adaptive_noguard",):
         rs = runs_of(mode)
         acting = sum(r["dir_pass"] + r["dir_tie"] + r["dir_fail"] for r in rs)
         strict = f"{100 * sum(r['dir_pass'] for r in rs) / acting:.1f}%" if acting else ""
@@ -186,13 +186,13 @@ def main(argv: list[str] | None = None) -> int:
                     "B-25 guard used"], rows)
     md += [
         "",
-        "Direction check (B-16), pacu only: in each week where K1 changed next week, next week's post-governor "
+        "Direction check (B-16), adaptive only: in each week where K1 changed next week, next week's post-governor "
         "load is compared with the same week without the K1/K4 change (same history, same governor). "
         "*pass* = lower; *tie* = equal (the governor had already cut the unchanged week below the eased "
         "target); *fail* = higher; *excluded* = e < -0.10 but K1 could not act (an R rule fired first, next "
         "week is race week, plan paused, or no next week). *B-25 guard used* = weeks where the eased week "
         "came out higher than the unchanged week after the governor, so the unchanged week was kept "
-        "(each of these is counted as a tie). *pacu_noguard* is the same pacu runs with the guard off: its "
+        "(each of these is counted as a tie). *adaptive_noguard* is the same adaptive runs with the guard off: its "
         "fails are what the guard hides. The brief's criterion is a 100% strict pass; it is met only if ties "
         "are accepted (decision for Naji, B-16).",
         "",
@@ -244,28 +244,28 @@ def main(argv: list[str] | None = None) -> int:
            "weeks before race day divided by the original plan's km for the same weeks; a low value means the "
            "plan shrank before the race (see 'Plan collapse' below)."]
     md += ["", "SC8 rows: counts are per-persona means over 30 seeds, then summed over personas; direction "
-           "counts are totals over all seeds.", "", "## U1 progression (pacu)", ""]
+           "counts are totals over all seeds.", "", "## U1 progression (adaptive)", ""]
     rows = []
     for sc in SCENARIOS:
-        rs = [m for (p, s, md_, sd), m in all_runs if md_ == "pacu" and s == sc]
+        rs = [m for (p, s, md_, sd), m in all_runs if md_ == "adaptive" and s == sc]
         rows.append([sc, str(sum(r["n_U1"] for r in rs)), str(sum(r["n_U1_step"] for r in rs)),
                      str(sum(r["n_U1_next_raised"] for r in rs)), str(sum(r["n_U1_governor_cut"] for r in rs))])
     md += md_table(["scenario", "U1 fired", "U1 changed the plan", "U1 raised next week's level",
                     "governor cut that next week"], rows)
     md += ["", "U1 fired without changing the plan = no volume step was left before the taper (all remaining "
            "normal-week levels equal, often because an earlier U1 already pulled the last step forward; note "
-           "U1_NO_EFFECT).", "", "## R2 re-plans (pacu)", ""]
+           "U1_NO_EFFECT).", "", "## R2 re-plans (adaptive)", ""]
     rows = []
     for (p, s, md_, sd), m in sorted(all_runs):
-        if md_ == "pacu" and (m["n_replan"] or m["n_replan_failed"]) and sd == 0:
+        if md_ == "adaptive" and (m["n_replan"] or m["n_replan_failed"]) and sd == 0:
             rows.append([p, s, str(m["n_replan"]), str(m["n_replan_warning"]), str(m["n_replan_failed"]),
                          str(m["plan_versions"]), str(m["n_pause_weeks"])])
     md += md_table(["persona", "scenario", "re-plans", "with BELOW_ENTRY_MINIMUM / PLAN_SHORTER_THAN_MINIMUM",
                     "re-plan failed", "plan versions", "paused weeks"], rows)
-    sc8_replans = sum(m["n_replan"] for (p, s, md_, sd), m in all_runs if md_ == "pacu" and s == "SC8")
+    sc8_replans = sum(m["n_replan"] for (p, s, md_, sd), m in all_runs if md_ == "adaptive" and s == "SC8")
     md += ["", f"SC8 (all seeds): {sc8_replans} re-plans in total (seed-0 rows are listed above).",
-           "", "## Perfect runner (SC1, pacu): K4 firings", ""]
-    rows = [[p, str(table[(p, "SC1", "pacu")]["n_K4"]), _f(table[(p, "SC1", "pacu")]["max_actual_acwr"], 3)]
+           "", "## Perfect runner (SC1, adaptive): K4 firings", ""]
+    rows = [[p, str(table[(p, "SC1", "adaptive")]["n_K4"]), _f(table[(p, "SC1", "adaptive")]["max_actual_acwr"], 3)]
             for p in ok]
     md += md_table(["persona", "K4 fired", "max actual ACWR"], rows)
     md += ["", "B-15 whole-number RPE makes single weeks wobble by about ±5% against planned load, so a week the "

@@ -204,7 +204,7 @@ def metrics(run: SimRun, cfg: Any = c3config) -> dict[str, Any]:
     warn_codes = ("BELOW_ENTRY_MINIMUM", "PLAN_SHORTER_THAN_MINIMUM")
     replan_warn = sum(1 for r in recs if "R2" in r.rules_fired for n in r.notes if n.code in warn_codes)
     replan_warn += sum(1 for c in run.resume_notes if c in warn_codes)
-    d = direction_check(recs, cfg) if run.mode == "pacu" else {"pass": 0, "tie": 0, "fail": 0, "excluded": 0}
+    d = direction_check(recs, cfg) if run.mode == "adaptive" else {"pass": 0, "tie": 0, "fail": 0, "excluded": 0}
     # prescribed next-week load against the runner's ACTUAL history (H1), for every mode, so open_loop's
     # exposure is comparable with the controllers' (its own planned ACWR uses planned history)
     hist = [run.state.baseline_load] * cfg.CHRONIC_WINDOW_WEEKS

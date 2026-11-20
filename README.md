@@ -185,7 +185,7 @@ Component 2's own plans are unaffected. Set it to `False` for Component 2's gove
 
 `CONTROLLER_MODE` in `config.py` (or `--mode`): `open_loop` (no adjustments: the
 offline baseline), `catch_up` (Connor et al. (2022) proportional baseline at week
-level: missed minutes added to next week, still governed), `pacu` (default, all rules).
+level: missed minutes added to next week, still governed), `adaptive` (default, all rules: the proposed controller; the brief calls this mode "pacu").
 `scripts/simulate.py` runs all three on every persona with status OK × scenarios
 SC1-SC8 (SC8 = 30 seeded noise runs) and writes `reports/c3_simulation.md`,
 `reports/c3_simulation.csv`, `reports/c3_simulation_sc8_seeds.csv` and

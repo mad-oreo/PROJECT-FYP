@@ -162,7 +162,7 @@ def run_weekly_update(plan: PlanResult, logs: Sequence[SessionLog], checkins: Se
         plan, rec = _process_week(plan, w, logs, checkins, as_of, state, cfg)
         records.append(rec)
     # trailing daily R2 check: a break inside the current week
-    if cfg.CONTROLLER_MODE == "pacu" and state.status == ACTIVE:
+    if cfg.CONTROLLER_MODE == "adaptive" and state.status == ACTIVE:
         w = _next_unprocessed(plan, state)
         if w is not None and w.week_type != RACE_WEEK and w.start_date < as_of:
             d = first_break_day(day_range(w.start_date, as_of - timedelta(days=1)), logs, _anchor(state), cfg)
@@ -264,9 +264,9 @@ def _r2(plan: PlanResult, w: Week, d: date, logs: Sequence[SessionLog], checkins
 def _process_week(plan: PlanResult, w: Week, logs: Sequence[SessionLog], checkins: Sequence[WeeklyCheckIn],
                   as_of: date, state: ControllerState, cfg: Any) -> tuple[PlanResult, AdjustmentRecord]:
     mode = cfg.CONTROLLER_MODE
-    # 1. daily R2 check (pacu only, not while paused). F1: in race week only a note.
+    # 1. daily R2 check (adaptive only, not while paused). F1: in race week only a note.
     r2_day = None
-    if mode == "pacu" and state.status == ACTIVE:
+    if mode == "adaptive" and state.status == ACTIVE:
         r2_day = first_break_day(day_range(w.start_date, w.end_date), logs, _anchor(state), cfg)
         if r2_day is not None and w.week_type != RACE_WEEK:
             return _r2(plan, w, r2_day, logs, checkins, as_of, state, cfg)
@@ -288,7 +288,7 @@ def _process_week(plan: PlanResult, w: Week, logs: Sequence[SessionLog], checkin
     if mode == "catch_up":
         return _catch_up(plan, w, nxt, m, rec, state, cfg)
 
-    # pacu
+    # adaptive
     if state.status == PAUSED:  # B-17
         rec.rules_fired.append("R1")
         rec.action = PAUSE
@@ -392,7 +392,7 @@ def _process_week(plan: PlanResult, w: Week, logs: Sequence[SessionLog], checkin
             rules.append("N1" if note.code == "EASY_RUNS_TOO_HARD" else "N2")
             rec_notes.append(note)
     if not rules:
-        rules.append("NONE")  # cannot happen in pacu mode; kept so rules_fired is never empty
+        rules.append("NONE")  # cannot happen in adaptive mode; kept so rules_fired is never empty
     rec.streak_after = state.streak
     _fill_next(rec, hist_plan.week(nxt.label) if nxt is not None else None,
                plan.week(nxt.label) if nxt is not None else None)
