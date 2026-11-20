@@ -21,15 +21,17 @@ In SC2 (misses one session a week), adaptive prescribes on average **52%** of th
 
 **Decided (21 Nov): option E-prime, implemented as B-27.** A side experiment showed that neither re-governing only after a change nor a corrected bisection fixes it; the cause is that the governor keeps hard sessions and cuts easy volume. With B-27 (hard sessions made easy before volume is cut, only when Component 3 re-governs), SC2 keeps about 85% of the final-weeks km and safety is unchanged. Switch: `INTENSITY_FIRST_GOVERNOR`; pre-change state: git tag `before-e-prime`. After the change (full simulation): SC2 adaptive keeps 85% of the final-weeks km (worst 60%), SC4 79% (worst 71%), no run below 50%, 467 tests pass. Side effect: the B-25 guard is used more often (212 weeks, up from 94; with the guard off there would be 183 direction-check fails, up from 80), because the new cut order makes the governed load jump more between nearby levels. Direction check with the guard: 1623 pass / 387 tie / 0 fail (strict 80.7%).
 
-## Decisions you need to make
-- R1 vs R2 precedence. The brief contradicts itself (§4.2 puts R1 first, §5 runs the daily R2 check first); the code follows §5. B-26 now keeps the pain advisory and injury flag when both happen, but the precedence itself is your call.
-- B-25 guard, and whether ties count as direction-check passes (B-16).
-- B-20: re-govern every week, or only after a change.
-- A K4 margin. Whole-number RPE makes a perfect runner trip K4 9 times.
-- Whether U1 may fire while processing a recovery week.
-- The N2 short window (B-24).
-- The 4-week ACWR window: Component 2 tags it OWN DESIGN (A-42), Component 3 tags it LIT Smyth. The two should be reconciled.
-- 60% of test-set runners fall below the 25 km marathon entry minimum (A-35).
-- Riegel 1.06 has no verified source, yet it drives every plan's training paces.
-- Notebook 02 picks its best model on the test set. The ranking is the same on CV, but the wording should change. `scripts/tune_component1.py` selects on CV.
-- Whether to switch to the tuned model (2 seconds better, adds the `xgboost` dependency). Notebook 03's tie rule (within 0.5 min) says keep the current one.
+## Decisions made (21 Nov 2026)
+- **Pain vs break (B-26):** pain first. A week with pain and a 7-day break is handled by R1; R2 re-plans only if the runner is still not running the next week.
+- **Direction check (B-16):** ties count as passing; the criterion reads "easing never makes next week heavier" (0 fails).
+- **Governor guard (B-25):** kept; the report shows the no-guard run alongside.
+- **K4 (B-28):** fires only for runner-caused spikes (actual ACWR > 1.5 and clearly more minutes than planned, e > DEADBAND; e > 0 let rounded logged minutes trigger it).
+- **U1 (B-29):** not straight after a recovery week; both the finished and the next week must be normal.
+- **N2:** waits for a full 4-week window.
+- **Marathon entry minimum (P-1):** a runner with a marathon PB skips the entry minimum at the Component 1 -> 2 handoff; first-timers keep it (8.1% of the test set refused, down from 60.3%).
+
+## Still open
+- The 4-week ACWR window: Component 2 tags it OWN DESIGN (A-42), Component 3 tags it LIT Smyth (a secondary citation). Reconcile.
+- Riegel 1.06 has no verified source, yet it drives every plan's training paces (cross-distance method still undecided).
+- Notebook 02 picks its best model on the test set; the ranking is the same on CV, but the wording should change.
+- The tuned XGBoost (2 seconds better) is not adopted: notebook 03's tie rule keeps the current model.

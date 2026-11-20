@@ -196,13 +196,16 @@ def main(argv: list[str] | None = None) -> int:
         rs = runs_of(mode)
         acting = sum(r["dir_pass"] + r["dir_tie"] + r["dir_fail"] for r in rs)
         strict = f"{100 * sum(r['dir_pass'] for r in rs) / acting:.1f}%" if acting else ""
+        never_heavier = (f"{100 * sum(r['dir_pass'] + r['dir_tie'] for r in rs) / acting:.1f}%"
+                         if acting else "")
         rows.append([mode, str(len(rs)), _f(max(r["max_planned_acwr"] for r in rs), 3),
                      str(sum(r["planned_acwr_over_cap"] for r in rs)),
                      str(sum(r["dir_pass"] for r in rs)), str(sum(r["dir_tie"] for r in rs)),
-                     str(sum(r["dir_fail"] for r in rs)), str(sum(r["dir_excluded"] for r in rs)), strict,
-                     str(sum(r["n_K_guard"] for r in rs))])
+                     str(sum(r["dir_fail"] for r in rs)), str(sum(r["dir_excluded"] for r in rs)), never_heavier,
+                     strict, str(sum(r["n_K_guard"] for r in rs))])
     md += md_table(["mode", "runs", "max planned ACWR", "weeks planned ACWR > 1.5", "direction pass",
-                    "direction tie", "direction fail", "direction excluded", "strict pass (pass / acting K1 weeks)",
+                    "direction tie", "direction fail", "direction excluded", "never heavier (criterion)",
+                    "strictly lighter",
                     "B-25 guard used"], rows)
     md += [
         "",
@@ -213,8 +216,9 @@ def main(argv: list[str] | None = None) -> int:
         "week is race week, plan paused, or no next week). *B-25 guard used* = weeks where the eased week "
         "came out higher than the unchanged week after the governor, so the unchanged week was kept "
         "(each of these is counted as a tie). *adaptive_noguard* is the same adaptive runs with the guard off: its "
-        "fails are what the guard hides. The brief's criterion is a 100% strict pass; it is met only if ties "
-        "are accepted (decision for Naji, B-16).",
+        "fails are what the guard hides. **Criterion (decided 21 Nov 2026): easing never makes next week heavier**, i.e. "
+        "0 fails = 100% (*never heavier* column); ties count as passing and are reported separately. The B-25 "
+        "guard is kept (decided 21 Nov 2026).",
         "",
         "## Per mode (all personas and scenarios, every SC8 seed)",
         "",

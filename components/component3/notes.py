@@ -20,7 +20,10 @@ def n1(m: WeekMeasures, cfg: Any) -> Optional[Message]:
 
 def n2(history: Sequence[HistoryEntry], cfg: Any) -> Optional[Message]:
     """N2: rolling compliance over the last N2_WINDOW weeks (sum actual minutes / sum
-    planned minutes) < N2_THRESHOLD. B-24: fewer weeks -> the weeks there are."""
+    planned minutes) < N2_THRESHOLD. Waits for a full window (Naji, 21 Nov 2026): no N2
+    before N2_WINDOW weeks are logged. Weeks before a re-plan count."""
+    if len(history) < cfg.N2_WINDOW:
+        return None
     window = list(history)[-cfg.N2_WINDOW:]
     planned = sum(e.planned_minutes for e in window)
     if planned <= 0:

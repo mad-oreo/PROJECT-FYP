@@ -265,9 +265,15 @@ def _process_week(plan: PlanResult, w: Week, logs: Sequence[SessionLog], checkin
                   as_of: date, state: ControllerState, cfg: Any) -> tuple[PlanResult, AdjustmentRecord]:
     mode = cfg.CONTROLLER_MODE
     # 1. daily R2 check (adaptive only, not while paused). F1: in race week only a note.
+    # B-26 (Naji, 21 Nov 2026): pain first. If this week's check-in reports pain, R1 handles
+    # the week (brief 4.2 priority) and R2 waits: if there is still no run next week, it fires then.
     r2_day = None
+    pain_first = False
     if mode == "adaptive" and state.status == ACTIVE:
         r2_day = first_break_day(day_range(w.start_date, w.end_date), logs, _anchor(state), cfg)
+        this_checkin = _find_checkin(checkins, state.plan_version, w.label)
+        if r2_day is not None and w.week_type != RACE_WEEK and this_checkin is not None and this_checkin.pain:
+            pain_first, r2_day = True, None
         if r2_day is not None and w.week_type != RACE_WEEK:
             return _r2(plan, w, r2_day, logs, checkins, as_of, state, cfg)
 
@@ -301,6 +307,10 @@ def _process_week(plan: PlanResult, w: Week, logs: Sequence[SessionLog], checkin
     rules, rec_notes, advisories = rec.rules_fired, rec.notes, rec.advisories
     if m.checkin_missing:
         rec_notes.append(Message("NO_CHECKIN", "No check-in this week: recovery treated as Moderate, no pain (B-1)."))
+    if pain_first:  # B-26
+        rec_notes.append(Message("BREAK_WITH_PAIN", "No run for 7 days or more and pain reported: the pain rule "
+                                                    "applies first (R1). If you are still not running next week, "
+                                                    "the plan is rebuilt (R2)."))
     if r2_day is not None:  # race week (F1)
         rules += ["R2", "F1"]
         rec_notes.append(Message("BREAK_BEFORE_RACE", "You had a break of 7 days or more just before the race. "

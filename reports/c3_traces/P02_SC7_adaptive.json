@@ -206,12 +206,11 @@
    "easy_too_hard_count": 0,
    "missed_sessions": 0,
    "streak_before": 3,
-   "streak_after": 0,
+   "streak_after": 4,
    "rules_fired": [
-    "K2",
-    "U1"
+    "K2"
    ],
-   "action": "STEP_FORWARD",
+   "action": "NONE",
    "factor": null,
    "next_week_label": "5",
    "next_level_km_before": 26.8,
@@ -225,7 +224,7 @@
    "governor_factor": 1.0,
    "notes": [],
    "advisories": [],
-   "user_message": "Great consistency. Your plan moves up a step one week earlier."
+   "user_message": "Good week. Next week stays as planned."
   },
   {
    "week_label": "5",
@@ -250,12 +249,13 @@
    "hard_rpe_on_target": true,
    "easy_too_hard_count": 0,
    "missed_sessions": 0,
-   "streak_before": 0,
-   "streak_after": 1,
+   "streak_before": 4,
+   "streak_after": 0,
    "rules_fired": [
-    "K2"
+    "K2",
+    "U1"
    ],
-   "action": "NONE",
+   "action": "STEP_FORWARD",
    "factor": null,
    "next_week_label": "6",
    "next_level_km_before": 26.8,
@@ -269,7 +269,7 @@
    "governor_factor": 1.0,
    "notes": [],
    "advisories": [],
-   "user_message": "Good week. Next week stays as planned."
+   "user_message": "Great consistency. Your plan moves up a step one week earlier."
   },
   {
    "week_label": "6",
@@ -294,8 +294,8 @@
    "hard_rpe_on_target": true,
    "easy_too_hard_count": 0,
    "missed_sessions": 0,
-   "streak_before": 1,
-   "streak_after": 2,
+   "streak_before": 0,
+   "streak_after": 1,
    "rules_fired": [
     "K2"
    ],
@@ -338,7 +338,7 @@
    "hard_rpe_on_target": true,
    "easy_too_hard_count": 0,
    "missed_sessions": 0,
-   "streak_before": 2,
+   "streak_before": 1,
    "streak_after": 0,
    "rules_fired": [
     "R1"

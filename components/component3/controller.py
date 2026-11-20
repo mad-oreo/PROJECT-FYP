@@ -29,7 +29,8 @@ def k_rules(m: WeekMeasures, this_week: Week, nxt: Week, streak: int, cfg: Any) 
     K2  -DEADBAND <= e <= +DEADBAND  no change, streak + 1
     K3a +DEADBAND < e <= +OVERDO_STREAK_MAX  note ABOVE_PLAN, streak + 1
     K3b e > +OVERDO_STREAK_MAX   note TOO_MUCH_TOO_SOON, streak -> 0
-    K4  actual ACWR > cap        next level <= this week's level, streak -> 0
+    K4  actual ACWR > cap AND e > +DEADBAND (runner-caused, B-28)
+                                 next level <= this week's level, streak -> 0
         (F2: not on a taper week)
     """
     eps = cfg.FLOAT_EPS
@@ -52,7 +53,13 @@ def k_rules(m: WeekMeasures, this_week: Week, nxt: Week, streak: int, cfg: Any) 
         d.notes.append(Message("TOO_MUCH_TOO_SOON", "You ran much more than planned. Doing too much too soon "
                                                     "raises injury risk; next week is not increased (K3b)."))
         d.streak_after = 0
-    if m.actual_acwr is not None and m.actual_acwr > cfg.ACWR_CAP + eps and nxt.week_type != TAPER:
+    # K4 only for runner-caused spikes (B-28, Naji 21 Nov 2026): the runner ran clearly more
+    # minutes than planned (e above the K2 "on plan" band, i.e. K3a or K3b). A spike the plan
+    # itself prescribed was already checked by the governor, whole-number RPE noise sits in load,
+    # not minutes, and the band also absorbs rounded logged minutes (a perfect week read back
+    # from JSON has e of about +1e-5). So K4 fires only with K3a/K3b, never with K1 or K2.
+    if (m.actual_acwr is not None and m.actual_acwr > cfg.ACWR_CAP + eps and e > cfg.DEADBAND + eps
+            and nxt.week_type != TAPER):
         d.rules.append("K4")
         d.cap_level_km = this_week.level_km
         d.notes.append(Message("RUNNER_EXCEEDED_ACWR",

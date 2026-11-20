@@ -132,21 +132,23 @@ def _step_pair():
     raise AssertionError("no V2 step in the test plan")
 
 
-def test_k4_caps_next_level_and_k1_k4_take_lower():
+def test_k4_caps_next_level_runner_caused_only():
     this, nxt = _step_pair()
-    d = k_rules(fake_measures(error=0.0, actual_acwr=1.87), this, nxt, 2, C)
-    assert d.rules == ["K2", "K4"] and d.streak_after == 0 and d.cap_level_km == this.level_km
+    d = k_rules(fake_measures(error=0.15, actual_acwr=1.87), this, nxt, 2, C)
+    assert d.rules == ["K3a", "K4"] and d.streak_after == 0 and d.cap_level_km == this.level_km
     assert k_target_level(d, nxt) == ("K4", this.level_km)
+    # B-28: no K4 unless the runner ran clearly over plan (e > DEADBAND): not for a perfect runner,
+    # not for rounding noise in logged minutes, not inside the K2 band
+    for e in (0.0, 1e-5, 0.08):
+        assert "K4" not in k_rules(fake_measures(error=e, actual_acwr=1.87), this, nxt, 2, C).rules
     d2 = k_rules(fake_measures(error=-0.42, actual_acwr=1.87), this, nxt, 2, C)
-    which, level = k_target_level(d2, nxt)
-    assert level == pytest.approx(min(nxt.level_km * 0.79, this.level_km))
-    d3 = k_rules(fake_measures(error=-0.12, actual_acwr=1.87), this, nxt, 2, C)
-    assert k_target_level(d3, nxt) == ("K4", this.level_km)  # 0.94 x next > this week: K4 lower
+    assert d2.rules == ["K1"]  # K1 and K4 never co-occur
+    assert k_target_level(d2, nxt) == ("K1", pytest.approx(nxt.level_km * 0.79))
 
 
 def test_k4_not_on_taper():
     taper = next(w for w in M_PLAN.weeks if w.week_type == TAPER)
-    d = k_rules(fake_measures(error=0.0, actual_acwr=1.87), PLAN.weeks[0], taper, 2, C)
+    d = k_rules(fake_measures(error=0.15, actual_acwr=1.87), PLAN.weeks[0], taper, 2, C)
     assert "K4" not in d.rules  # F2
 
 
@@ -265,14 +267,28 @@ def test_r2_mid_week_in_current_week():
     assert later.state.history[len(res.state.history) - 1].partial is False  # re-counted once week 6 ended
 
 
-def test_r2_with_pain_keeps_the_pain_advisory():
-    """B-26: a break in a week whose check-in reports pain keeps the R1 advisory."""
+def test_pain_before_break():
+    """B-26 (Naji, 21 Nov 2026): pain and a 7-day break in the same week -> R1 handles it, no
+    re-plan; if the runner is still not running the next week (no pain), R2 re-plans then."""
     logs, cis = _logs_until(5)
-    w6 = PLAN.weeks[5]
+    w6, w7 = PLAN.weeks[5], PLAN.weeks[6]
     res = run(PLAN, logs, cis + [ci(w6, pain=True)], w6.end_date + timedelta(days=1))
     r = res.records[-1]
-    assert "R2" in r.rules_fired and [a.code for a in r.advisories] == ["PAIN_SEE_PROFESSIONAL"]
-    assert res.plan.inputs.injury_flag is True and res.state.consecutive_pain == 1
+    assert "R1" in r.rules_fired and "R2" not in r.rules_fired and r.action == "RECOVERY"
+    assert [a.code for a in r.advisories] == ["PAIN_SEE_PROFESSIONAL"]
+    assert any(n.code == "BREAK_WITH_PAIN" for n in r.notes) and res.state.plan_version == 1
+    res2 = run(res.plan, logs, cis + [ci(w6, pain=True), ci(w7)], w7.end_date + timedelta(days=1), res.state)
+    assert res2.records[-1].rules_fired[0] == "R2" and res2.records[-1].action == "REPLAN"
+
+
+def test_pain_and_break_twice_pauses():
+    """Pain + no running two weeks in a row -> the plan pauses (R1), it is not re-planned."""
+    logs, cis = _logs_until(5)
+    w6, w7 = PLAN.weeks[5], PLAN.weeks[6]
+    allc = cis + [ci(w6, pain=True), ci(w7, pain=True)]
+    res = run(PLAN, logs, allc, w7.end_date + timedelta(days=1))
+    assert [x.action for x in res.records[-2:]] == ["RECOVERY", "PAUSE"]
+    assert res.state.status == PAUSED and res.state.plan_version == 1
 
 
 def test_failed_mid_week_resume_keeps_the_week_unprocessed():
@@ -297,14 +313,14 @@ def test_n1_easy_runs_too_hard():
 
 def test_n2_consider_new_prediction():
     logs, cis, plan, state, recs = [], [], PLAN, None, []
-    for w in PLAN.weeks[:2]:
+    for w in PLAN.weeks[:4]:
         w = plan.week(w.label)
         logs += perfect(w, frac=0.6)
         cis.append(ci(w))
         res = run(plan, logs, cis, w.end_date + timedelta(days=1), state)
         plan, state = res.plan, res.state
         recs += res.records
-    assert all("N2" in r.rules_fired for r in recs)
+    assert ["N2" in r.rules_fired for r in recs] == [False, False, False, True]  # waits for 4 weeks
     assert any(n.code == "CONSIDER_NEW_PREDICTION" for n in recs[-1].notes)
     res = run(PLAN, perfect(PLAN.weeks[0], frac=0.75), [ci(PLAN.weeks[0])], PLAN.weeks[0].end_date + timedelta(days=1))
     assert "N2" not in res.records[0].rules_fired  # 0.75 >= 0.70
@@ -375,6 +391,7 @@ def test_u1_needs_all_five_conditions():
     hold.spec = replace(nxt.spec, week_type=HOLD)
     assert not u1_eligible(3, ok, 6, None, this, hold, C)
     assert not u1_eligible(3, ok, 6, None, hold, nxt, C)  # F3
+    assert not u1_eligible(3, ok, 6, None, T[RECOVERY], nxt, C)  # B-29: not straight after a recovery week
 
 
 def test_u1_through_engine_steps_forward():
@@ -394,6 +411,7 @@ def test_u1_through_engine_steps_forward():
     assert first.next_level_km_after >= first.next_level_km_before
     idx = [i for i, r in enumerate(recs) if "U1" in r.rules_fired]
     assert all(b - a >= 4 for a, b in zip(idx, idx[1:]))  # cooldown
+    assert all(r.week_type == "normal" for r in u1)  # B-29
 
 
 # --- F rules and B-1 ----------------------------------------------------------------------

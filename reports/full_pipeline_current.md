@@ -2,7 +2,7 @@
 
 Model: `models/model.joblib` (HistGradientBoostingRegressor). Synthetic, marathon-only data: the times demonstrate the pipeline, not real-world accuracy.
 
-Demo inputs (not design rules): easy pace = predicted marathon pace + 60 s/km; recovery answers (4, 4, 4) at plan creation and in every simulated weekly check-in (Component 3 `SIM_DEFAULT_CHECKIN`); no injury flag; plan 2026-12-07 to race 2027-04-11; current km = the runner's `weekly_km`. Cross-distance conversion: Riegel, exponent 1.06 (`src/riegel.py`; the conversion method is still an open decision; the 1.06 exponent has no verified source in docs/04 yet).
+Demo inputs (not design rules): easy pace = predicted marathon pace + 60 s/km; recovery answers (4, 4, 4) at plan creation and in every simulated weekly check-in (Component 3 `SIM_DEFAULT_CHECKIN`); no injury flag; plan 2026-12-07 to race 2027-04-11; current km = the runner's `weekly_km`. Cross-distance conversion: Riegel, exponent 1.06 (`src/riegel.py`; the conversion method is still an open decision; the 1.06 exponent has no verified source in docs/04 yet). Handoff rule P-1: a runner with a marathon PB skips the entry minimum (the plan carries a BELOW_ENTRY_MINIMUM warning); first-timers keep the check.
 
 Reading the Component 3 tables: *max actual ACWR* is the runner's logged load ratio. In SC1 (perfect runner) it can sit slightly above 1.5 because logged RPE is a whole number (B-15: 3/4 around a planned 3.5), so a week planned at exactly 1.5 can log a little higher; K4 then holds next week's level. *Max planned ACWR* (what the plan prescribes) never exceeds 1.5.
 
@@ -42,7 +42,25 @@ Example week-by-week messages (SC2):
 
 ### Component 2: M plan
 
-Status **BELOW_ENTRY_MINIMUM**: TRY_5K; TRY_10K; TRY_HM; CHOOSE_LATER_RACE. Component 2 suggests HM, which is built below.
+Status OK, capacity Standard (C4), N = 18 weeks, hold weeks 0, peak 39.2 / target 58 km, G2 fired 3x, max ACWR 1.50, plan easy share 86%. Warnings: BELOW_ENTRY_MINIMUM.
+
+Component 3 (adaptive mode):
+
+| scenario | weeks | K1 | K3b | K4 | U1 | R2 | max actual ACWR | max planned ACWR | dir pass/tie/fail | RMSE vs plan | peak km |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| SC1 | 18 | 0 | 0 | 0 | 3 | 0 | 1.51 | 1.49 | 0/0/0 | 89 | 39.2 |
+| SC2 | 18 | 15 | 0 | 0 | 0 | 0 | 1.21 | 1.50 | 6/8/0 | 333 | 31.3 |
+| SC4 | 18 | 17 | 0 | 0 | 0 | 0 | 1.06 | 1.50 | 4/12/0 | 492 | 21.6 |
+| SC8 | 18 | 6 | 2 | 3 | 0 | 0 | 1.80 | 1.50 | 4/1/0 | 125 | 39.2 |
+
+Example week-by-week messages (SC2):
+
+- Week 1: planned 158 min, done 158 min, rules K2 -> NONE. "Good week. Next week stays as planned."
+- Week 2: planned 158 min, done 158 min, rules K2 -> NONE. "Good week. Next week stays as planned."
+- Week 3: planned 158 min, done 121 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
+- Week 4: planned 112 min, done 86 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
+- Week 5: planned 184 min, done 141 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
+- Week 6: planned 184 min, done 141 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
 
 ### Component 2: HM plan
 
@@ -52,10 +70,10 @@ Component 3 (adaptive mode):
 
 | scenario | weeks | K1 | K3b | K4 | U1 | R2 | max actual ACWR | max planned ACWR | dir pass/tie/fail | RMSE vs plan | peak km |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| SC1 | 18 | 0 | 0 | 1 | 3 | 0 | 1.51 | 1.49 | 0/0/0 | 89 | 39.2 |
+| SC1 | 18 | 0 | 0 | 0 | 3 | 0 | 1.51 | 1.49 | 0/0/0 | 89 | 39.2 |
 | SC2 | 18 | 15 | 0 | 0 | 0 | 0 | 1.21 | 1.50 | 6/8/0 | 329 | 31.3 |
 | SC4 | 18 | 17 | 0 | 0 | 0 | 0 | 1.06 | 1.50 | 3/13/0 | 487 | 22.2 |
-| SC8 | 18 | 6 | 2 | 4 | 0 | 0 | 1.80 | 1.50 | 4/1/0 | 123 | 39.2 |
+| SC8 | 18 | 6 | 2 | 3 | 0 | 0 | 1.80 | 1.50 | 4/1/0 | 123 | 39.2 |
 
 Example week-by-week messages (SC2):
 
@@ -74,20 +92,16 @@ Example week-by-week messages (SC2):
 
 ### Component 2: M plan
 
-Status **BELOW_ENTRY_MINIMUM**: TRY_5K; TRY_10K; TRY_HM; CHOOSE_LATER_RACE. The demo follows Component 2's suggestion and builds a HM plan instead.
-
-### Component 2: HM plan
-
-Status OK, capacity Standard (C4), N = 18 weeks, hold weeks 0, peak 39.2 / target 45 km, G2 fired 3x, max ACWR 1.50, plan easy share 87%. Warnings: none.
+Status OK, capacity Standard (C4), N = 18 weeks, hold weeks 0, peak 39.2 / target 58 km, G2 fired 3x, max ACWR 1.50, plan easy share 86%. Warnings: BELOW_ENTRY_MINIMUM.
 
 Component 3 (adaptive mode):
 
 | scenario | weeks | K1 | K3b | K4 | U1 | R2 | max actual ACWR | max planned ACWR | dir pass/tie/fail | RMSE vs plan | peak km |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| SC1 | 18 | 0 | 0 | 1 | 3 | 0 | 1.50 | 1.48 | 0/0/0 | 91 | 39.2 |
-| SC2 | 18 | 15 | 0 | 0 | 0 | 0 | 1.21 | 1.50 | 6/8/0 | 339 | 31.3 |
-| SC4 | 18 | 17 | 0 | 0 | 0 | 0 | 1.06 | 1.50 | 3/13/0 | 506 | 22.2 |
-| SC8 | 18 | 6 | 2 | 4 | 0 | 0 | 1.80 | 1.50 | 4/1/0 | 124 | 39.2 |
+| SC1 | 18 | 0 | 0 | 0 | 3 | 0 | 1.50 | 1.48 | 0/0/0 | 91 | 39.2 |
+| SC2 | 18 | 15 | 0 | 0 | 0 | 0 | 1.21 | 1.50 | 6/8/0 | 342 | 31.3 |
+| SC4 | 18 | 17 | 0 | 0 | 0 | 0 | 1.06 | 1.50 | 4/12/0 | 511 | 21.6 |
+| SC8 | 18 | 7 | 2 | 3 | 0 | 0 | 1.80 | 1.50 | 5/1/0 | 125 | 39.2 |
 
 Example week-by-week messages (SC2):
 

@@ -13,6 +13,11 @@ Run from the project root:  python scripts/full_pipeline_demo.py [--model models
 4. Component 3 runs the plan week by week under SC1 (perfect), SC2 (misses one session a
    week), SC4 (steady 70%) and SC8 (random disturbance, seed 0), adaptive mode.
 
+HANDOFF RULE P-1 (Naji, 21 Nov 2026; see ASSUMPTIONS.md): a runner with a marathon personal
+best has shown they can finish, so the Component 1 -> 2 handoff sets override_entry_minimum
+and Component 2 builds the plan with a BELOW_ENTRY_MINIMUM warning instead of refusing it.
+First-timers (no PB) still get the entry check.
+
 DEMO INPUTS (not design rules, chosen only so Component 2 has every input it needs; the
 dataset has no easy pace, recovery answers or dates): easy pace = predicted marathon pace
 + 60 s/km; recovery answers (4, 4, 4), the same as Component 3's simulated weekly check-ins
@@ -85,7 +90,8 @@ def main(argv: list[str] | None = None) -> int:
              "`SIM_DEFAULT_CHECKIN`); no injury flag; plan 2026-12-07 to race 2027-04-11; current km = the "
              "runner's `weekly_km`. Cross-distance conversion: Riegel, exponent 1.06 (`src/riegel.py`; "
              "the conversion method is still an open decision; the 1.06 exponent has no verified "
-             "source in docs/04 yet).", "",
+             "source in docs/04 yet). Handoff rule P-1: a runner with a marathon PB skips the entry "
+             "minimum (the plan carries a BELOW_ENTRY_MINIMUM warning); first-timers keep the check.", "",
              "Reading the Component 3 tables: *max actual ACWR* is the runner's logged load ratio. In SC1 "
              "(perfect runner) it can sit slightly above 1.5 because logged RPE is a whole number (B-15: "
              "3/4 around a planned 3.5), so a week planned at exactly 1.5 can log a little higher; K4 then "
@@ -111,6 +117,7 @@ def main(argv: list[str] | None = None) -> int:
                                 easy_pace_s_per_km=m_pace + DEMO_EASY_OFFSET_S,
                                 current_weekly_km=float(row["weekly_km"]),
                                 recovery_answers=DEMO_RECOVERY, injury_flag=False, race_date=DEMO_RACE,
+                                override_entry_minimum=not pd.isna(row[PB]),  # P-1
                                 start_date=DEMO_START)
             plan = generate_plan(inputs)
             lines.append(f"### Component 2: {dist} plan")

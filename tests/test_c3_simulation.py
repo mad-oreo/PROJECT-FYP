@@ -86,6 +86,7 @@ def test_perfect_runner_compliance(pid):
         assert r.compliance == pytest.approx(1.0, abs=1e-3), r.week_label
         if r.week_type != "race":
             assert "K2" in r.rules_fired and "K1" not in r.rules_fired, r.week_label
+            assert "K4" not in r.rules_fired, r.week_label  # B-28: no false load-spike caps
 
 
 @pytest.mark.parametrize("pid", OK_IDS)

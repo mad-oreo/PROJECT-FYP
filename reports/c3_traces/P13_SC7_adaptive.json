@@ -205,12 +205,11 @@
    "easy_too_hard_count": 0,
    "missed_sessions": 0,
    "streak_before": 3,
-   "streak_after": 0,
+   "streak_after": 4,
    "rules_fired": [
-    "K2",
-    "U1"
+    "K2"
    ],
-   "action": "STEP_FORWARD",
+   "action": "NONE",
    "factor": null,
    "next_week_label": "5",
    "next_level_km_before": 36.4,
@@ -224,7 +223,7 @@
    "governor_factor": 1.0,
    "notes": [],
    "advisories": [],
-   "user_message": "Great consistency. Your plan moves up a step one week earlier."
+   "user_message": "Good week. Next week stays as planned."
   },
   {
    "week_label": "5",
@@ -249,12 +248,13 @@
    "hard_rpe_on_target": true,
    "easy_too_hard_count": 0,
    "missed_sessions": 0,
-   "streak_before": 0,
-   "streak_after": 1,
+   "streak_before": 4,
+   "streak_after": 0,
    "rules_fired": [
-    "K2"
+    "K2",
+    "U1"
    ],
-   "action": "NONE",
+   "action": "STEP_FORWARD",
    "factor": null,
    "next_week_label": "6",
    "next_level_km_before": 36.4,
@@ -268,7 +268,7 @@
    "governor_factor": 1.0,
    "notes": [],
    "advisories": [],
-   "user_message": "Good week. Next week stays as planned."
+   "user_message": "Great consistency. Your plan moves up a step one week earlier."
   },
   {
    "week_label": "6",
@@ -293,8 +293,8 @@
    "hard_rpe_on_target": true,
    "easy_too_hard_count": 0,
    "missed_sessions": 0,
-   "streak_before": 1,
-   "streak_after": 2,
+   "streak_before": 0,
+   "streak_after": 1,
    "rules_fired": [
     "K2"
    ],
@@ -337,7 +337,7 @@
    "hard_rpe_on_target": true,
    "easy_too_hard_count": 0,
    "missed_sessions": 0,
-   "streak_before": 2,
+   "streak_before": 1,
    "streak_after": 0,
    "rules_fired": [
     "R1"
@@ -634,10 +634,9 @@
    "easy_too_hard_count": 0,
    "missed_sessions": 0,
    "streak_before": 3,
-   "streak_after": 0,
+   "streak_after": 4,
    "rules_fired": [
-    "K2",
-    "U1"
+    "K2"
    ],
    "action": "NONE",
    "factor": null,
@@ -651,12 +650,7 @@
    "next_planned_acwr": 1.2889,
    "governor_fired": true,
    "governor_factor": 1.0,
-   "notes": [
-    {
-     "code": "U1_NO_EFFECT",
-     "message": "No volume step is left before the taper (the remaining levels are all equal); U1 changes nothing."
-    }
-   ],
+   "notes": [],
    "advisories": [],
    "user_message": "Good week. Next week stays as planned."
   },
@@ -683,10 +677,11 @@
    "hard_rpe_on_target": true,
    "easy_too_hard_count": 0,
    "missed_sessions": 0,
-   "streak_before": 0,
-   "streak_after": 1,
+   "streak_before": 4,
+   "streak_after": 0,
    "rules_fired": [
-    "K2"
+    "K2",
+    "U1"
    ],
    "action": "NONE",
    "factor": null,
@@ -700,7 +695,12 @@
    "next_planned_acwr": 1.2135,
    "governor_fired": true,
    "governor_factor": 1.0,
-   "notes": [],
+   "notes": [
+    {
+     "code": "U1_NO_EFFECT",
+     "message": "No volume step is left before the taper (the remaining levels are all equal); U1 changes nothing."
+    }
+   ],
    "advisories": [],
    "user_message": "Good week. Next week stays as planned."
   },
@@ -727,8 +727,8 @@
    "hard_rpe_on_target": true,
    "easy_too_hard_count": 0,
    "missed_sessions": 0,
-   "streak_before": 1,
-   "streak_after": 2,
+   "streak_before": 0,
+   "streak_after": 1,
    "rules_fired": [
     "K2"
    ],
@@ -771,8 +771,8 @@
    "hard_rpe_on_target": true,
    "easy_too_hard_count": 0,
    "missed_sessions": 0,
-   "streak_before": 2,
-   "streak_after": 2,
+   "streak_before": 1,
+   "streak_after": 1,
    "rules_fired": [
     "F1"
    ],
