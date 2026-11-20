@@ -9,7 +9,33 @@ Prediction for Distance Runners Using Machine Learning.*
 | 2. Training plan engine | Staged crisp IF-THEN rule engine: inputs to a dated, periodised plan | `components/component2/` |
 | 3. Closed-loop adjustment | Weekly feedback controller: eases or progresses next week from logged training | `components/component3/` |
 
+| Prototype app (Stage 4) | Streamlit app running all three components for one runner, with a demo clock | `app/`, `pacu/` |
+
 Project notes for contributors are in `CLAUDE.md` and `docs/`.
+
+## Prototype app (Stage 4)
+
+```bash
+pip install -r requirements.txt
+streamlit run app/streamlit_app.py
+```
+
+Five steps in the sidebar: **1 Prediction** (Component 1: the model's 11 inputs ->
+marathon time, Riegel times for 5K/10K/HM, typical error, out-of-range warnings) ->
+**2 Plan setup** (handoff rules P-1/P-2 -> Component 2) -> **3 Training plan** (weeks,
+sessions, paces, rule traces; original vs current vs actual km) -> **4 This week** (log
+each session and do the weekly check-in -> Component 3) -> **5 Adjustments** (what changed
+and why, week by week).
+
+- **Demo clock:** the runner's "today" starts on the plan's first day and moves one week
+  each time a week is submitted, so a whole plan runs in a few minutes. Quick-fill
+  buttons log a week as planned, with one session skipped, at 70%, or not at all.
+- **State:** one JSON file per runner in `app_data/runners/` (git-ignored). Only what the
+  runner entered is saved; Component 2 regenerates the original plan and Component 3
+  replays every log from it (`components/component3/replay.py`, shared with the CLI).
+- **No logic in the UI:** `pacu/handoff.py` (prediction and P-1/P-2 handoff, shared with
+  `scripts/full_pipeline_demo.py`) and `pacu/runner.py` (runner state and weekly loop).
+- Out of scope (D10): watch/Strava import, accounts, deployment, retraining, notifications.
 
 ## Component 2: rule-based training plan engine
 

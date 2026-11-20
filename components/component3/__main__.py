@@ -23,8 +23,7 @@ from components.component2 import generate_plan
 from components.component2.serialize import inputs_from_dict, plan_to_dict
 
 from . import config
-from .engine import resume, run_weekly_update
-from .models import PAUSED
+from .replay import replay
 from .serialize import checkins_from_list, logs_from_list, pretty_lines, result_to_json
 
 
@@ -62,23 +61,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.resume:
         resumed_on.append(as_of)
 
-    state, records, notes = None, [], []
-    for d in sorted(set(resumed_on)):
-        if d > as_of:
-            continue
-        res = run_weekly_update(plan, logs, checkins, d, state, cfg)
-        plan, state = res.plan, res.state
-        records += res.records
-        notes += res.notes
-        if state.status == PAUSED:
-            res = resume(plan, logs, checkins, d, state, cfg)
-            plan, state = res.plan, res.state
-            records += res.records
-            notes += res.notes
-    res = run_weekly_update(plan, logs, checkins, as_of, state, cfg)
-    res.records = records + res.records
-    res.notes = notes + res.notes
-    text = result_to_json(res, extra={"as_of": as_of.isoformat(), "mode": args.mode,
+    res = replay(plan, logs, checkins, as_of, resumed_on, cfg)
+    text =result_to_json(res, extra={"as_of": as_of.isoformat(), "mode": args.mode,
                                       "resumed_on": [d.isoformat() for d in sorted(set(resumed_on))]})
     if args.out:
         with open(args.out, "w", encoding="utf-8") as fh:

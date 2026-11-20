@@ -38,6 +38,13 @@ pushed harder; runners who miss sessions get an easier next week.
    `..\Claude outputs\component3-claude-code-prompt.md` (outside this repo; its
    Section 1.1 names every rule ID).
 
+**Stage 4 — prototype app** (`app/streamlit_app.py` on top of `pacu/`, decision D10,
+started Nov 2026). One Streamlit app runs C1 → C2 → C3 for one runner with a demo clock.
+`pacu/handoff.py` is the only C1 → C2 handoff (P-1, P-2), shared with
+`scripts/full_pipeline_demo.py`; `pacu/runner.py` saves only what the runner entered and
+replays Component 3 (`components/component3/replay.py`, shared with the CLI). Keep all
+logic out of the UI. Plan and scope: `docs/05-thesis-progress.md`, Stage 4.
+
 Full design: `docs/02-components-design.md`.
 
 ## Who you're working with (working style)
@@ -106,6 +113,7 @@ python scripts/tune_component1.py     # C1 retuning, CV-selected -> results/tuni
 python scripts/feature_headroom.py    # C1 plateau check -> results/feature_headroom.*
 python -m components.component2 --input reports/inputs/P03.json --pretty
 python -m components.component3 --plan plan.json --logs logs.json --checkins checkins.json --as-of 2027-01-10 --pretty
+python -m streamlit run app/streamlit_app.py    # Stage 4 prototype (runner files in app_data/, git-ignored)
 ```
 
 The scripts write no timestamps, so re-running unchanged code reproduces `reports/`
@@ -174,6 +182,7 @@ dataset/         train.csv, test.csv, clean*.csv (git-ignored; keep the name dat
 notebooks/       Component 1: 01 cleaning, 02 training, 03 extended models
 src/             pipeline.py, riegel.py; src/component_* are old June prototypes (superseded, untouched)
 components/      component2/, component3/
+app/, pacu/      Stage 4 Streamlit prototype and its integration layer (handoff, runner state, labels)
 personas/        P01-P14 Component 2 fixtures (P11 is BELOW_ENTRY_MINIMUM, so 13 are simulated)
 tests/           pytest suite; tests/helpers.py has make_inputs() and riegel_times()
 scripts/         report, simulation, demo and tuning scripts (above)

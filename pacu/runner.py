@@ -1,0 +1,177 @@
+"""One runner's saved state, the demo clock and the weekly loop.
+
+What is saved is only what the runner entered: profile, prediction, Component 2 inputs,
+session logs, weekly check-ins and the days the plan was resumed. Every plan shown is
+recomputed: Component 2 regenerates the original plan from the saved inputs and Component 3
+replays all logs from it (``components.component3.replay``), like the Component 3 CLI.
+
+Demo clock: ``today`` starts on the plan's first day and moves to the day after a week
+when that week is submitted, so a whole plan can be run in a few minutes.
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Optional
+
+from components.component2 import PlanResult, generate_plan
+from components.component2.models import LONG, Week
+from components.component2.serialize import inputs_from_dict, inputs_to_dict
+from components.component3.engine import _next_unprocessed
+from components.component3.logs import session_ref, validate_log
+from components.component3.models import DONE, PAUSED, SKIPPED, SessionLog, UpdateResult, WeeklyCheckIn
+from components.component3.replay import replay
+from components.component3.serialize import checkins_from_list, checkins_to_list, logs_from_list, logs_to_list
+from components.component3.simulation import RpeCounter
+from components.component3 import config as c3config
+
+from . import config
+from .handoff import RunnerProfile
+
+PRESETS = ("as_planned", "skip_one", "seventy_percent", "skip_all")
+PRESET_NAMES = {"as_planned": "Every session as planned", "skip_one": "Skip one session (not the long run)",
+                "seventy_percent": "Every session at 70% of the minutes", "skip_all": "Skip the whole week"}
+SEVENTY = 0.7  # UI DEFAULT for the quick-fill button; mirrors Component 3's SC4_FRACTION scenario
+
+
+@dataclass
+class Runner:
+    name: str
+    profile: Optional[dict[str, Any]] = None
+    marathon_min: Optional[float] = None
+    plan_inputs: Optional[dict[str, Any]] = None  # Component 2 inputs (inputs_to_dict)
+    logs: list[dict[str, Any]] = field(default_factory=list)
+    checkins: list[dict[str, Any]] = field(default_factory=list)
+    resumed_on: list[str] = field(default_factory=list)
+    today: Optional[str] = None  # demo clock, ISO date
+
+    # --- persistence ------------------------------------------------------------------
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"name": self.name, "profile": self.profile, "marathon_min": self.marathon_min,
+                "plan_inputs": self.plan_inputs, "logs": self.logs, "checkins": self.checkins,
+                "resumed_on": self.resumed_on, "today": self.today}
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "Runner":
+        return cls(**{k: d.get(k) for k in ("name", "profile", "marathon_min", "plan_inputs", "today")},
+                   logs=list(d.get("logs", [])), checkins=list(d.get("checkins", [])),
+                   resumed_on=list(d.get("resumed_on", [])))
+
+    def save(self, data_dir: Optional[Path] = None) -> Path:
+        data_dir = data_dir or config.DATA_DIR
+        data_dir.mkdir(parents=True, exist_ok=True)
+        path = data_dir / f"{slug(self.name)}.json"
+        path.write_text(json.dumps(self.to_dict(), indent=1) + "\n", encoding="utf-8")
+        return path
+
+    @classmethod
+    def load(cls, path: Path) -> "Runner":
+        return cls.from_dict(json.loads(path.read_text(encoding="utf-8")))
+
+    # --- prediction and plan -----------------------------------------------------------
+
+    @property
+    def runner_profile(self) -> Optional[RunnerProfile]:
+        return RunnerProfile.from_dict(self.profile) if self.profile else None
+
+    def set_plan(self, plan: PlanResult) -> None:
+        """Start a new plan: keep its inputs, clear logs, set the clock to its first day."""
+        self.plan_inputs = inputs_to_dict(plan.inputs)
+        self.logs, self.checkins, self.resumed_on = [], [], []
+        self.today = plan.weeks[0].start_date.isoformat() if plan.weeks else None
+
+    def original_plan(self) -> Optional[PlanResult]:
+        if not self.plan_inputs:
+            return None
+        return _plan_from_inputs(json.dumps(self.plan_inputs, sort_keys=True))
+
+    @property
+    def today_date(self) -> date:
+        return date.fromisoformat(self.today) if self.today else date.today()
+
+    # --- the weekly loop ---------------------------------------------------------------
+
+    def update(self) -> UpdateResult:
+        """Component 3: replay every log from the original plan up to the demo clock."""
+        plan = self.original_plan()
+        if plan is None or plan.status != "OK":
+            raise ValueError("No usable plan yet.")
+        return replay(plan, logs_from_list(self.logs), checkins_from_list(self.checkins), self.today_date,
+                      [date.fromisoformat(d) for d in self.resumed_on])
+
+    def submit_week(self, res: UpdateResult, week: Week, logs: list[SessionLog],
+                    recovery_answers: tuple[int, int, int], pain: bool) -> UpdateResult:
+        """Save one week's logs and check-in, move the clock to the day after the week and
+        run Component 3. Raises ValueError on an invalid log (Section 3.3)."""
+        for log in logs:
+            validate_log(log, c3config)
+            if not week.start_date <= log.date <= week.end_date:
+                raise ValueError(f"Log date {log.date} is outside week {week.label}")
+        ci = WeeklyCheckIn(week.label, tuple(int(a) for a in recovery_answers), bool(pain),
+                           plan_version=res.state.plan_version)
+        old = (list(self.logs), list(self.checkins), self.today)
+        self.logs += logs_to_list(logs)
+        self.checkins += checkins_to_list([ci])
+        self.today = (week.end_date + timedelta(days=1)).isoformat()
+        try:
+            return self.update()
+        except ValueError:
+            self.logs, self.checkins, self.today = old
+            raise
+
+    def resume_now(self) -> UpdateResult:
+        """R1 pause -> resume today (Component 3 re-plans, R2)."""
+        if self.today not in self.resumed_on:
+            self.resumed_on.append(self.today_date.isoformat())
+        return self.update()
+
+
+@lru_cache(maxsize=16)
+def _plan_from_inputs(inputs_json: str) -> PlanResult:
+    return generate_plan(inputs_from_dict(json.loads(inputs_json)))
+
+
+def slug(name: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", name.strip().lower()).strip("-")
+    return s or "runner"
+
+
+def list_runners(data_dir: Optional[Path] = None) -> list[Path]:
+    data_dir = data_dir or config.DATA_DIR
+    return sorted(data_dir.glob("*.json")) if data_dir.exists() else []
+
+
+def current_week(res: UpdateResult) -> Optional[Week]:
+    """The next week Component 3 has not processed (None after race week)."""
+    return _next_unprocessed(res.plan, res.state)
+
+
+def is_paused(res: UpdateResult) -> bool:
+    return res.state.status == PAUSED
+
+
+def preset_logs(week: Week, preset: str) -> list[SessionLog]:
+    """Quick-fill a week (demo helper). RPE = the zone's load RPE rounded alternately down and
+    up, as Component 3's simulation does (B-15)."""
+    if preset not in PRESETS:
+        raise ValueError(f"preset must be one of {PRESETS}")
+    runs = sorted(week.runs, key=lambda s: s.date)
+    skip_ref = None
+    if preset == "skip_one":
+        first = next((s for s in runs if s.slot != LONG), runs[0] if runs else None)
+        skip_ref = session_ref(week, first) if first else None
+    counter, out = RpeCounter(), []
+    for s in runs:
+        ref = session_ref(week, s)
+        if preset == "skip_all" or ref == skip_ref:
+            out.append(SessionLog(s.date, ref, SKIPPED))
+            continue
+        frac = SEVENTY if preset == "seventy_percent" else 1.0
+        out.append(SessionLog(s.date, ref, DONE, minutes=round(s.minutes * frac, 1),
+                              rpe=counter.next(s.main_zone, c3config), km=round(s.km * frac, 2)))
+    return out

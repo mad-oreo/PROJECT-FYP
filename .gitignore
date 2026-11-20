@@ -17,3 +17,6 @@ Claude outputs/
 desktop.ini
 Thumbs.db
 .vscode/
+
+# Stage 4 prototype: runner files (personal data, even when made up)
+app_data/

@@ -6,9 +6,8 @@ Run from the project root:  python scripts/full_pipeline_demo.py [--model models
    time for four runners from the test set (``dataset/clean_test.csv``), picked by a
    fixed rule (no cherry-picking): the has-PB runners at the 25th, 50th and 75th
    percentile of predicted time, and the median first-timer (no PB).
-2. Riegel conversion (``src/riegel.py``, exponent 1.06) gives 5K / 10K / HM / M times.
-   NOTE: the cross-distance method is still an open decision (CLAUDE.md, next action 1);
-   Riegel is what the code uses today.
+2. Riegel conversion (``src/riegel.py``, exponent 1.06; D7, P-2) gives 5K / 10K / HM / M
+   times. The handoff (P-1, P-2) is ``pacu/handoff.py``, shared with the Stage 4 app.
 3. Component 2 builds a marathon plan (and a half-marathon plan for the median runner).
 4. Component 3 runs the plan week by week under SC1 (perfect), SC2 (misses one session a
    week), SC4 (steady 70%) and SC8 (random disturbance, seed 0), adaptive mode.
@@ -43,18 +42,17 @@ sys.path.insert(0, str(ROOT))
 import joblib  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from components.component2 import PlanInputs, generate_plan  # noqa: E402
+from components.component2 import generate_plan  # noqa: E402
 from components.component2.zones import fmt_time  # noqa: E402
 from components.component3.simulation import metrics, simulate  # noqa: E402
+from pacu.handoff import build_plan_inputs, predicted_times_s  # noqa: E402
 from src.pipeline import PB, feature_list  # noqa: E402
-from src.riegel import all_distances  # noqa: E402
 
 TARGET = "actual_finish_time_minutes"
 DEMO_EASY_OFFSET_S = 60.0  # DEMO INPUT, not a design rule
 DEMO_RECOVERY = (4, 4, 4)  # DEMO INPUT: same as Component 3's SIM_DEFAULT_CHECKIN, so plan and check-ins agree
 DEMO_START, DEMO_RACE = date(2026, 12, 7), date(2027, 4, 11)  # DEMO INPUT
 SCENARIOS = ("SC1", "SC2", "SC4", "SC8")
-KEY = {"5K": "5K", "10K": "10K", "21K": "HM", "42K": "M"}
 
 
 def pick_runners(test: pd.DataFrame, pred: pd.Series) -> list[tuple[str, int]]:
@@ -100,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
     for label, i in pick_runners(test, pred):
         row = test.loc[i]
         m_min = float(pred[i])
-        times = {KEY[k]: v * 60.0 for k, v in all_distances(m_min).items()}
+        times = predicted_times_s(m_min)  # P-2
         m_pace = times["M"] / 42.195
         targets = ["M", "HM"] if "median (P50)" in label else ["M"]
         lines += [f"## {label}: runner {row['runner_id']}", "",
@@ -113,12 +111,12 @@ def main(argv: list[str] | None = None) -> int:
                   f"{fmt_time(row[TARGET] * 60)}, error {m_min - row[TARGET]:+.1f} min).",
                   "- Riegel: " + ", ".join(f"{d} {fmt_time(t)}" for d, t in times.items()) + ".", ""]
         for dist in targets:
-            inputs = PlanInputs(target_distance=dist, predicted_times_s=times,
-                                easy_pace_s_per_km=m_pace + DEMO_EASY_OFFSET_S,
-                                current_weekly_km=float(row["weekly_km"]),
-                                recovery_answers=DEMO_RECOVERY, injury_flag=False, race_date=DEMO_RACE,
-                                override_entry_minimum=not pd.isna(row[PB]),  # P-1
-                                start_date=DEMO_START)
+            inputs = build_plan_inputs(has_pb=not pd.isna(row[PB]),  # P-1
+                                       times_s=times, target_distance=dist,
+                                       easy_pace_s_per_km=m_pace + DEMO_EASY_OFFSET_S,
+                                       current_weekly_km=float(row["weekly_km"]),
+                                       recovery_answers=DEMO_RECOVERY, injury_flag=False, race_date=DEMO_RACE,
+                                       start_date=DEMO_START)
             plan = generate_plan(inputs)
             lines.append(f"### Component 2: {dist} plan")
             lines.append("")

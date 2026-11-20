@@ -1,0 +1,476 @@
+"""PACU Stage 4 prototype (D10): Component 1 -> 2 -> 3 in one Streamlit app.
+
+Run from the project root:   streamlit run app/streamlit_app.py
+
+The UI only collects inputs and shows results. Every prediction comes from Component 1,
+every plan from Component 2 and every change from Component 3, through ``pacu/``.
+Synthetic, marathon-only training data: the predicted times demonstrate the pipeline,
+not real-world accuracy.
+"""
+from __future__ import annotations
+
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import pandas as pd  # noqa: E402
+import streamlit as st  # noqa: E402
+
+from components.component2 import generate_plan  # noqa: E402
+from components.component2 import config as c2config  # noqa: E402
+from components.component2.serialize import parse_duration  # noqa: E402
+from components.component2.zones import fmt_pace, fmt_time  # noqa: E402
+from components.component3.logs import session_ref  # noqa: E402
+from components.component3.models import DONE, SKIPPED, SessionLog  # noqa: E402
+from pacu import config  # noqa: E402
+from pacu.handoff import (RunnerProfile, build_plan_inputs, load_model, out_of_range,  # noqa: E402
+                          predict_marathon_min, predicted_times_s, typical_error_min)
+from pacu.labels import ACTION_NAMES, WEEKDAYS, rule_label  # noqa: E402
+from pacu.runner import (PRESET_NAMES, PRESETS, Runner, current_week, is_paused, list_runners,  # noqa: E402
+                         preset_logs, slug)
+from src.pipeline import COURSE_ORDER, INJURY_ORDER  # noqa: E402
+
+DIST_NAMES = {"5K": "5K", "10K": "10K", "HM": "Half marathon", "M": "Marathon"}
+PAGES = ("1 · Prediction", "2 · Plan setup", "3 · Training plan", "4 · This week", "5 · Adjustments")
+
+st.set_page_config(page_title="PACU", page_icon="🏃", layout="wide")
+
+
+@st.cache_resource
+def model():
+    return load_model()
+
+
+def save(r: Runner) -> None:
+    r.save()
+
+
+def runner() -> Runner | None:
+    return st.session_state.get("runner")
+
+
+def msgs(items, kind="info") -> None:
+    for m in items:
+        getattr(st, kind)(f"**{m.code}**: {m.message}")
+
+
+def hms(minutes: float) -> str:
+    return fmt_time(minutes * 60)
+
+
+# ---------------------------------------------------------------------------------------
+# Sidebar: runner and demo clock
+# ---------------------------------------------------------------------------------------
+
+def sidebar() -> str:
+    st.sidebar.title("PACU")
+    st.sidebar.caption("Personalized Adaptive Coach for U · FYP prototype")
+    files = list_runners()
+    names = [p.stem for p in files]
+    current = runner()
+    if current is None and st.query_params.get("runner") in names:  # keep the runner across page reloads
+        current = st.session_state["runner"] = Runner.load(files[names.index(st.query_params["runner"])])
+    if current is not None:
+        st.query_params["runner"] = slug(current.name)
+    cur_name = slug(current.name) if current else None
+    choice = st.sidebar.selectbox("Runner", ["(new runner)"] + names,
+                                  index=names.index(cur_name) + 1 if cur_name in names else 0)
+    if choice == "(new runner)":
+        new = st.sidebar.text_input("Name for a new runner", key="new_name")
+        if st.sidebar.button("Create runner", disabled=not new.strip()):
+            r = Runner(new.strip())
+            save(r)
+            st.session_state["runner"] = r
+            st.rerun()
+    elif current is None or cur_name != choice:
+        st.session_state["runner"] = Runner.load(files[names.index(choice)])
+        st.rerun()
+    r = runner()
+    if r and r.today:
+        st.sidebar.metric("Demo clock (today)", r.today_date.strftime("%a %d %b %Y"))
+        st.sidebar.caption("The clock moves one week each time you submit a week on page 4.")
+    page = st.sidebar.radio("Step", PAGES, key="page")
+    st.sidebar.divider()
+    st.sidebar.caption("Synthetic, marathon-only training data: predictions demonstrate the method, "
+                       "not real-world accuracy.")
+    return page
+
+
+# ---------------------------------------------------------------------------------------
+# 1 Prediction (Component 1)
+# ---------------------------------------------------------------------------------------
+
+def page_prediction(r: Runner) -> None:
+    st.header("1 · Predict your race times")
+    st.write("Component 1 predicts your **marathon** time from 11 inputs. Riegel's formula then converts it "
+             "to 5K, 10K and half-marathon times (P-2).")
+    p = r.runner_profile
+    with st.form("profile"):
+        c1, c2, c3 = st.columns(3)
+        age = c1.number_input("Age (years)", 10, 99, p.age if p else 35)
+        gender = c2.selectbox("Sex", config.GENDERS, index=config.GENDERS.index(p.gender) if p else 0)
+        bmi = c3.number_input("BMI (kg/m²)", 12.0, 45.0, float(p.bmi) if p else 22.5, 0.1,
+                              help="Weight in kg divided by height in metres squared.")
+        weekly = c1.number_input("Weekly running (km)", 0.0, 250.0, float(p.weekly_km) if p else 30.0, 1.0)
+        runs = c2.number_input("Runs per week", 1, 14, p.runs_per_week if p else 4)
+        long_run = c3.number_input("Longest recent run (km)", 0.0, 60.0, float(p.long_run_km) if p else 15.0, 0.5)
+        rhr = c1.number_input("Resting heart rate (bpm)", 30, 120, p.resting_hr if p else 65)
+        exp = c2.number_input("Running experience (months)", 0, 600, p.experience_months if p else 24)
+        course = c3.selectbox("Race course", COURSE_ORDER, index=COURSE_ORDER.index(p.course) if p else 0)
+        injury = c1.selectbox("Injury history", INJURY_ORDER,
+                              index=INJURY_ORDER.index(p.injury_history) if p else 0)
+        has_pb = c2.checkbox("I have finished a marathon", value=p.has_pb if p else False)
+        pb_text = c3.text_input("Marathon personal best (h:mm)",
+                                value=hms(p.pb_minutes)[:-3] if p and p.has_pb else "4:30",
+                                help="Only used if you have finished a marathon.")
+        go = st.form_submit_button("Predict my race times", type="primary")
+    if go:
+        try:
+            pb = None
+            if has_pb:
+                parts = [int(x) for x in pb_text.strip().split(":")]
+                pb = parts[0] * 60 + parts[1] + (parts[2] / 60 if len(parts) > 2 else 0)
+            prof = RunnerProfile(age=int(age), bmi=float(bmi), gender=gender, weekly_km=float(weekly),
+                                 runs_per_week=int(runs), long_run_km=float(long_run), resting_hr=int(rhr),
+                                 experience_months=int(exp), course=course, injury_history=injury, pb_minutes=pb)
+            r.marathon_min = predict_marathon_min(model(), prof)
+            r.profile = prof.to_dict()
+            save(r)
+        except (ValueError, IndexError) as e:
+            st.error(f"Could not predict: {e}")
+            return
+    p = r.runner_profile
+    if r.marathon_min is None or p is None:
+        return
+    err = typical_error_min(p.has_pb)
+    st.subheader("Your predicted times")
+    times = predicted_times_s(r.marathon_min)
+    cols = st.columns(4)
+    for col, (d, t) in zip(cols, times.items()):
+        col.metric(DIST_NAMES[d], fmt_time(t))
+        col.caption(f"{fmt_pace(t / c2config.DISTANCE_KM[d])} pace")
+    st.caption(f"Typical error of the marathon prediction: ±{err:.0f} min "
+               f"({'runners with a marathon PB' if p.has_pb else 'first-time marathoners'}, mean absolute error "
+               f"on held-out test runners). The other distances use Riegel's exponent 1.06; for recreational "
+               f"runners this makes them slightly slow (conservative), see P-2.")
+    for w in out_of_range(p):
+        st.warning(f"{w}. The model has not seen values like this, so treat the prediction with extra care.")
+    st.info("Next: **2 · Plan setup**.")
+
+
+# ---------------------------------------------------------------------------------------
+# 2 Plan setup (handoff -> Component 2)
+# ---------------------------------------------------------------------------------------
+
+def next_monday(d: date) -> date:
+    return d + timedelta(days=(7 - d.weekday()) % 7 or 7)
+
+
+def page_setup(r: Runner) -> None:
+    st.header("2 · Set up your plan")
+    p = r.runner_profile
+    if r.marathon_min is None or p is None:
+        st.warning("Do **1 · Prediction** first.")
+        return
+    times = predicted_times_s(r.marathon_min)
+    hint = times["M"] / c2config.DISTANCE_KM["M"] + config.EASY_PACE_HINT_OFFSET_S
+    start_default = next_monday(date.today())
+    if r.logs:
+        st.warning("You already have a plan with logged weeks. Building a new plan starts again from week 1 "
+                   "and clears those logs.")
+    with st.form("setup"):
+        c1, c2 = st.columns(2)
+        dist = c1.selectbox("Target race", list(DIST_NAMES), index=3, format_func=lambda d: DIST_NAMES[d])
+        easy = c2.text_input("Easy (conversational) pace, min:sec per km", value=fmt_pace(hint)[:-3],
+                             help="Pre-filled with your predicted marathon pace + 60 s/km. Replace it with "
+                                  "the pace of your own easy runs.")
+        start = c1.date_input("Plan start date", value=start_default)
+        race = c2.date_input("Race date", value=start_default + timedelta(weeks=config.DEFAULT_PLAN_WEEKS, days=-1))
+        km = c1.number_input("Current weekly running (km)", 0.0, 250.0, float(p.weekly_km), 1.0)
+        lr = c2.selectbox("Long-run day", ["Let PACU choose"] + list(WEEKDAYS), index=0)
+        maxhr = c1.number_input("Max heart rate (optional, 0 = unknown)", 0, 230, 0)
+        injured = c2.checkbox("I am injured or in pain right now")
+        st.markdown(f"**How has your week been?** ({config.RECOVERY_SCALE})")
+        q = [st.slider(text, 1, 5, config.DEFAULT_RECOVERY_ANSWER, key=f"setup_q{i}")
+             for i, text in enumerate(config.RECOVERY_QUESTIONS)]
+        confirm = st.checkbox("Yes, replace my current plan") if r.logs else True
+        go = st.form_submit_button("Build my plan", type="primary")
+    if not go:
+        if r.plan_inputs:
+            st.success("You have a plan. See **3 · Training plan**.")
+        return
+    if not confirm:
+        st.error("Tick 'replace my current plan' to build a new one.")
+        return
+    try:
+        inputs = build_plan_inputs(has_pb=p.has_pb, times_s=times, target_distance=dist,
+                                   easy_pace_s_per_km=parse_duration(easy), current_weekly_km=km,
+                                   recovery_answers=tuple(q), injury_flag=injured, race_date=race,
+                                   start_date=start,
+                                   long_run_weekday=None if lr == "Let PACU choose" else WEEKDAYS.index(lr),
+                                   max_hr=int(maxhr) or None)
+        plan = generate_plan(inputs)
+    except ValueError as e:
+        st.error(f"Component 2 could not build a plan: {e}")
+        return
+    if plan.status != "OK":
+        st.error(f"No plan built: **{plan.status}**.")
+        msgs(plan.warnings, "warning")
+        msgs(plan.suggestions, "info")
+        return
+    r.set_plan(plan)
+    save(r)
+    st.success(f"Plan built: {plan.N} weeks, capacity **{plan.capacity}** ({plan.c_rule}). "
+               "Open **3 · Training plan**.")
+    msgs(plan.warnings, "warning")
+    msgs(plan.advisories, "warning")
+
+
+# ---------------------------------------------------------------------------------------
+# 3 Training plan (Component 2 output, with Component 3 changes)
+# ---------------------------------------------------------------------------------------
+
+def session_rows(week) -> pd.DataFrame:
+    rows = []
+    for s in week.sessions:
+        rows.append({"Day": f"{WEEKDAYS[s.weekday][:3]} {s.date:%d %b}", "Session": s.title,
+                     "km": round(s.km, 1), "min": round(s.minutes), "Zone": s.main_zone or "",
+                     "Target RPE": s.target_rpe,
+                     "HR": f"{s.hr_range[0] or ''}-{s.hr_range[1] or ''}" if s.hr_range else "",
+                     "Why (rules)": ", ".join(s.rule_trace)})
+    return pd.DataFrame(rows)
+
+
+def page_plan(r: Runner) -> None:
+    st.header("3 · Your training plan")
+    if not r.plan_inputs:
+        st.warning("Do **2 · Plan setup** first.")
+        return
+    orig = r.original_plan()
+    res = r.update()
+    plan, state = res.plan, res.state
+    c = st.columns(5)
+    c[0].metric("Race", DIST_NAMES[plan.inputs.target_distance])
+    c[0].caption(plan.inputs.race_date.strftime("%a %d %b %Y"))
+    c[1].metric("Weeks", plan.N + plan.hold_weeks)
+    c[2].metric("Capacity", plan.capacity)
+    c[2].caption(f"rule {plan.c_rule}, recovery score {plan.recovery_score}/15")
+    c[3].metric("Plan version", state.plan_version)
+    c[3].caption(state.plan_reason)
+    c[4].metric("Status", state.status)
+    msgs(plan.warnings, "warning")
+    msgs(plan.advisories, "warning")
+
+    by_start: dict[date, dict] = {}
+    for w in orig.weeks:
+        by_start.setdefault(w.start_date, {})["Original plan"] = round(w.km, 1)
+    for w in plan.weeks:
+        by_start.setdefault(w.start_date, {})["Current plan"] = round(w.km, 1)
+    for h in state.history:
+        by_start.setdefault(h.start_date, {})["You ran"] = round(h.actual_km, 1)
+    chart = pd.DataFrame.from_dict(by_start, orient="index").sort_index()
+    st.subheader("Weekly km")
+    st.line_chart(chart)
+
+    cur = current_week(res)
+    rows = []
+    for w in plan.weeks:
+        changes = [t for t in w.rule_trace if t.startswith("C3:")]
+        rows.append({"Week": w.label, "Dates": f"{w.start_date:%d %b} - {w.end_date:%d %b}",
+                     "Phase": w.pacu_phase, "Type": w.week_type, "km": round(w.km, 1),
+                     "Runs": len(w.runs), "ACWR": round(w.acwr, 2),
+                     "Component 3 changes": ", ".join(changes),
+                     "Now": "◀ this week" if cur is not None and w is cur else ""})
+    st.subheader("Weeks")
+    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+
+    labels = [w.label for w in plan.weeks]
+    pick = st.selectbox("Show sessions for week", labels,
+                        index=labels.index(cur.label) if cur is not None else 0)
+    w = plan.week(pick)
+    st.dataframe(session_rows(w), hide_index=True, use_container_width=True)
+    msgs(w.notes, "info")
+    with st.expander("Paces used in this plan"):
+        pz = plan.context.paces
+        st.write({"Z1 recovery": fmt_pace(pz.z1), "Z2 easy": fmt_pace(pz.easy), "Z3 tempo": fmt_pace(pz.z3_tempo),
+                  "Z4 threshold (10K pace)": fmt_pace(pz.z4), "Z5 intervals (5K pace)": fmt_pace(pz.z5),
+                  "Race pace": fmt_pace(pz.race)})
+
+
+# ---------------------------------------------------------------------------------------
+# 4 This week (log + check-in -> Component 3)
+# ---------------------------------------------------------------------------------------
+
+def logs_frame(week, logs: list[SessionLog]) -> pd.DataFrame:
+    by_ref = {l.planned_session_ref: l for l in logs}
+    rows = []
+    for s in sorted(week.runs, key=lambda s: s.date):
+        ref = session_ref(week, s)
+        lg = by_ref.get(ref)
+        rows.append({"ref": ref, "Day": f"{WEEKDAYS[s.weekday][:3]} {s.date:%d %b}", "Session": s.title,
+                     "Planned min": round(s.minutes), "Planned km": round(s.km, 1),
+                     "Done": lg is not None and lg.status == DONE,
+                     "Minutes": lg.minutes if lg and lg.minutes else 0.0,
+                     "RPE (1-10)": lg.rpe if lg and lg.rpe else None,
+                     "km": lg.km if lg and lg.km else 0.0})
+    return pd.DataFrame(rows)
+
+
+def show_record(rec) -> None:
+    st.markdown(f"#### Week {rec.week_label}: {ACTION_NAMES.get(rec.action, rec.action)}")
+    st.success(rec.user_message or "Week recorded.")
+    c = st.columns(4)
+    c[0].metric("Planned", f"{rec.planned_minutes:.0f} min")
+    c[1].metric("You ran", f"{rec.actual_minutes:.0f} min")
+    if rec.compliance is not None:
+        c[1].caption(f"{rec.compliance * 100:.0f}% of plan")
+    c[2].metric("Load ratio (ACWR)", f"{rec.actual_acwr:.2f}" if rec.actual_acwr is not None else "-")
+    c[2].caption("this week's load / mean of the previous 4 weeks")
+    if rec.next_level_km_before is not None and rec.next_level_km_after is not None:
+        c[3].metric(f"Next week ({rec.next_week_label}) level", f"{rec.next_level_km_after:.1f} km")
+        c[3].caption(f"was {rec.next_level_km_before:.1f} km "
+                     f"({rec.next_level_km_after - rec.next_level_km_before:+.1f} km)")
+    st.write("**Rules that fired:** " + "; ".join(rule_label(x) for x in rec.rules_fired))
+    msgs(rec.advisories, "warning")
+    msgs(rec.notes, "info")
+
+
+def page_week(r: Runner) -> None:
+    st.header("4 · This week")
+    if not r.plan_inputs:
+        st.warning("Do **2 · Plan setup** first.")
+        return
+    res = r.update()
+    last = st.session_state.pop("just_submitted", None)
+    if last:
+        for rec in [x for x in res.records if (x.plan_version, x.week_label) == tuple(last)]:
+            show_record(rec)
+        st.divider()
+    if is_paused(res):
+        st.error("Your plan is **paused** because you reported pain two weeks in a row (R1). "
+                 "See a health professional. When you can run without pain, resume: PACU rebuilds the plan "
+                 "from your recent training (R2).")
+        msgs([m for m in res.notes if m.code in ("STILL_PAUSED", "REPLAN_FAILED")], "warning")
+        if st.button("I can run again: resume today", type="primary"):
+            r.resume_now()
+            save(r)
+            st.rerun()
+        w = current_week(res)
+        if w is None:
+            return
+        st.markdown(f"**Still not running?** Submit week {w.label} ({w.start_date:%d %b} - {w.end_date:%d %b}) "
+                    "as a rest week. Nothing is logged; the plan stays paused.")
+        q = [st.slider(text, 1, 5, config.DEFAULT_RECOVERY_ANSWER, key=f"rq{i}-{w.label}")
+             for i, text in enumerate(config.RECOVERY_QUESTIONS)]
+        pain = st.checkbox("I still have pain", value=True, key=f"rpain-{w.label}")
+        if st.button("Submit a rest week"):
+            r.submit_week(res, w, [], tuple(q), pain)
+            save(r)
+            st.session_state["just_submitted"] = [res.state.plan_version, w.label]
+            st.rerun()
+        return
+    if res.state.plan_version > 1 and res.state.plan_created_on == r.today_date:
+        st.info(f"New plan (version {res.state.plan_version}) from today: {res.state.plan_reason}. "
+                "Component 2 rebuilt it from your recent weekly km.")
+    w = current_week(res)
+    if w is None:
+        st.success("Race week is done. Congratulations! See **5 · Adjustments** for the whole story.")
+        return
+    st.subheader(f"Week {w.label} · {w.start_date:%a %d %b} - {w.end_date:%a %d %b} · {w.pacu_phase}, {w.week_type}")
+    if r.today_date < w.end_date:
+        st.caption(f"Demo clock: {r.today_date:%a %d %b}. Submitting this week moves the clock to "
+                   f"{w.end_date + timedelta(days=1):%a %d %b}.")
+    key = f"v{res.state.plan_version}-{w.label}"
+    preset = st.selectbox("Quick fill (demo)", ("manual",) + PRESETS,
+                          format_func=lambda k: "Enter it myself" if k == "manual" else PRESET_NAMES[k],
+                          key=f"preset-{key}")
+    frame = logs_frame(w, preset_logs(w, "as_planned" if preset == "manual" else preset))
+    if preset == "manual":  # planned values pre-filled; the runner ticks what was done
+        frame["Done"] = False
+    edited = st.data_editor(
+        frame, key=f"editor-{key}-{preset}", hide_index=True, use_container_width=True,
+        disabled=["Day", "Session", "Planned min", "Planned km"], column_order=[
+            "Day", "Session", "Planned min", "Planned km", "Done", "Minutes", "RPE (1-10)", "km"],
+        column_config={"Minutes": st.column_config.NumberColumn(min_value=0.0, step=1.0),
+                       "RPE (1-10)": st.column_config.NumberColumn(min_value=1, max_value=10, step=1),
+                       "km": st.column_config.NumberColumn(min_value=0.0, step=0.1)})
+    with st.expander("Add an extra run that was not in the plan"):
+        ex_on = st.checkbox("Add extra run", key=f"ex-{key}")
+        ec = st.columns(4)
+        ex_day = ec[0].date_input("Date", value=w.start_date, min_value=w.start_date, max_value=w.end_date,
+                                  key=f"exd-{key}")
+        ex_min = ec[1].number_input("Minutes", 1.0, 400.0, 30.0, key=f"exm-{key}")
+        ex_rpe = ec[2].number_input("RPE", 1, 10, 3, key=f"exr-{key}")
+        ex_km = ec[3].number_input("km", 0.0, 60.0, 5.0, key=f"exk-{key}")
+    st.markdown(f"**Weekly check-in** ({config.RECOVERY_SCALE})")
+    q = [st.slider(text, 1, 5, config.DEFAULT_RECOVERY_ANSWER, key=f"q{i}-{key}")
+         for i, text in enumerate(config.RECOVERY_QUESTIONS)]
+    pain = st.checkbox("I had pain while running this week", key=f"pain-{key}")
+    if st.button("Submit this week", type="primary"):
+        logs = []
+        for _, row in edited.iterrows():
+            d = date.fromisoformat(row["ref"].split("-", 1)[1])
+            if row["Done"]:
+                rpe = row["RPE (1-10)"]
+                logs.append(SessionLog(d, row["ref"], DONE, minutes=float(row["Minutes"] or 0),
+                                       rpe=None if pd.isna(rpe) else int(rpe), km=float(row["km"] or 0)))
+            else:
+                logs.append(SessionLog(d, row["ref"], SKIPPED))
+        if ex_on:
+            logs.append(SessionLog(ex_day, None, DONE, minutes=float(ex_min), rpe=int(ex_rpe), km=float(ex_km)))
+        try:
+            r.submit_week(res, w, logs, tuple(q), pain)
+        except ValueError as e:
+            st.error(f"Not saved: {e}")
+            return
+        save(r)
+        st.session_state["just_submitted"] = [res.state.plan_version, w.label]
+        st.rerun()
+
+
+# ---------------------------------------------------------------------------------------
+# 5 Adjustments (Component 3 records)
+# ---------------------------------------------------------------------------------------
+
+def page_adjustments(r: Runner) -> None:
+    st.header("5 · How your plan adapted")
+    if not r.plan_inputs:
+        st.warning("Do **2 · Plan setup** first.")
+        return
+    res = r.update()
+    if not res.records:
+        st.info("No weeks submitted yet.")
+        return
+    df = pd.DataFrame([{"Week starting": pd.Timestamp(x.week_start), "Planned min": round(x.planned_minutes),
+                        "You ran (min)": round(x.actual_minutes)} for x in res.records])
+    st.bar_chart(df.groupby("Week starting").sum(), stack=False)
+    st.caption("Adherence is measured in minutes (B-12). Component 3 changes only next week, always through "
+               "Component 2, which re-checks every safety rule.")
+    msgs(res.notes, "info")  # plan-level events: resumes, re-plans, logs outside the plan
+    for v in res.state.plan_versions:
+        st.info(f"Plan version {v['version']} ({v['reason']}) was replaced on {v['superseded_on']:%d %b %Y}.")
+    for rec in reversed(res.records):
+        with st.expander(f"Week {rec.week_label} (plan v{rec.plan_version}): "
+                         f"{ACTION_NAMES.get(rec.action, rec.action)} · {', '.join(rec.rules_fired)}"):
+            show_record(rec)
+
+
+def main() -> None:
+    page = sidebar()
+    r = runner()
+    if r is None:
+        st.title("PACU · Personalized Adaptive Coach for U")
+        st.write("Create or pick a runner in the sidebar to start.")
+        st.markdown("1. **Prediction** (Component 1, machine learning) → 2. **Plan setup** (Component 2, "
+                    "rule-based plan) → 3. **Training plan** → 4. **This week**: log runs and check in → "
+                    "5. **Adjustments** (Component 3, closed-loop control).")
+        return
+    {PAGES[0]: page_prediction, PAGES[1]: page_setup, PAGES[2]: page_plan, PAGES[3]: page_week,
+     PAGES[4]: page_adjustments}[page](r)
+
+
+main()
