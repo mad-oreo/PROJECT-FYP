@@ -162,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
         "inputs. The numbers test the controller's rules and safety behaviour, not real-world outcomes.",
         f"- Controller constants: KP {C.KP}, DEADBAND {C.DEADBAND}, OVERDO_STREAK_MAX {C.OVERDO_STREAK_MAX}, "
         f"U1_STREAK {C.U1_STREAK}, U1_COOLDOWN_WEEKS {C.U1_COOLDOWN_WEEKS}, BREAK_DAYS {C.BREAK_DAYS}, "
-        f"ACWR cap {C.ACWR_CAP}, K_GOVERNOR_GUARD {C.K_GOVERNOR_GUARD}.",
+        f"ACWR cap {C.ACWR_CAP}, K_GOVERNOR_GUARD {C.K_GOVERNOR_GUARD}, INTENSITY_FIRST_GOVERNOR {C.INTENSITY_FIRST_GOVERNOR} (B-27).",
         "- Each simulated week: the runner logs against the plan as it stands that week, then the controller "
         "runs with as_of = the day after the week. Logged RPE follows B-15 (alternate rounding).",
         "- SC8 rows in the tables: maxima = max over seeds; direction-check and over-cap counts = sum over "
@@ -272,10 +272,10 @@ def main(argv: list[str] | None = None) -> int:
            "governor planned at exactly ACWR 1.5 can log slightly above it, and K4 fires (decision for Naji: a "
            "K4 margin).", "", "## Plan collapse (seed 0, all modes)", "",
            "Runs whose last 4 weeks before race day were prescribed less than half of the original plan's km. "
-           "This happens when a runner keeps doing well under the plan: re-governing against actual history "
-           "(B-20) caps next week at 1.5 x recent actual load, Component 2's G2 governor can over-cut, and the "
-           "plan spirals down. Every rule still holds, so the conformance tests do not catch it. Decision for "
-           "Naji (see the overnight summary).", ""]
+           "Cause: re-governing against actual history (B-20) caps next week at 1.5 x recent actual load; "
+           "Component 2's governor meets the cap by shrinking easy volume while keeping hard sessions, so a "
+           "runner who skips hard sessions logs well under the planned load and the cap shrinks week after week. Every rule still holds, so the conformance tests do not catch it. B-27 (intensity "
+           "before volume when Component 3 re-governs) was added to stop this; rows below are what remains.", ""]
     rows = [[p, s, mode, _f(m["end_km_ratio"], 2), str(m["short_easy_runs_final_plan"]), _f(m["peak_km_given"], 1)]
             for (p, s, mode), m in table.items()
             if s != "SC8" and m["end_km_ratio"] is not None and m["end_km_ratio"] < 0.5]

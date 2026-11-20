@@ -20,10 +20,10 @@ Component 3 (pacu mode):
 
 | scenario | weeks | K1 | K3b | K4 | U1 | R2 | max actual ACWR | max planned ACWR | dir pass/tie/fail | RMSE vs plan | peak km |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| SC1 | 18 | 0 | 0 | 0 | 3 | 0 | 1.50 | 1.49 | 0/0/0 | 102 | 67.3 |
-| SC2 | 18 | 15 | 0 | 0 | 0 | 0 | 1.37 | 1.50 | 12/2/0 | 131 | 61.4 |
-| SC4 | 18 | 17 | 0 | 0 | 0 | 0 | 1.10 | 1.50 | 9/7/0 | 781 | 43.3 |
-| SC8 | 18 | 10 | 1 | 4 | 0 | 0 | 2.36 | 1.48 | 9/0/0 | 145 | 67.3 |
+| SC1 | 18 | 0 | 0 | 0 | 3 | 0 | 1.49 | 1.45 | 0/0/0 | 113 | 67.3 |
+| SC2 | 18 | 15 | 0 | 0 | 0 | 0 | 1.22 | 1.44 | 14/0/0 | 364 | 61.4 |
+| SC4 | 18 | 17 | 0 | 0 | 0 | 0 | 1.10 | 1.50 | 5/11/0 | 657 | 43.3 |
+| SC8 | 18 | 9 | 1 | 1 | 0 | 0 | 2.49 | 1.43 | 8/0/0 | 175 | 67.3 |
 
 Example week-by-week messages (SC2):
 
@@ -31,8 +31,8 @@ Example week-by-week messages (SC2):
 - Week 2: planned 317 min, done 317 min, rules K2 -> NONE. "Good week. Next week stays as planned."
 - Week 3: planned 317 min, done 261 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
 - Week 4: planned 231 min, done 191 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
-- Week 5: planned 262 min, done 229 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
-- Week 6: planned 289 min, done 251 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
+- Week 5: planned 343 min, done 283 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
+- Week 6: planned 343 min, done 283 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
 
 ## Has PB, median (P50): runner R077876
 
@@ -52,19 +52,19 @@ Component 3 (pacu mode):
 
 | scenario | weeks | K1 | K3b | K4 | U1 | R2 | max actual ACWR | max planned ACWR | dir pass/tie/fail | RMSE vs plan | peak km |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| SC1 | 18 | 0 | 0 | 3 | 3 | 0 | 1.53 | 1.50 | 0/0/0 | 70 | 39.2 |
-| SC2 | 18 | 15 | 0 | 0 | 0 | 0 | 1.21 | 1.50 | 3/11/0 | 625 | 20.0 |
-| SC4 | 18 | 17 | 0 | 0 | 0 | 0 | 1.06 | 1.50 | 4/12/0 | 536 | 20.0 |
-| SC8 | 18 | 4 | 2 | 4 | 0 | 0 | 1.74 | 1.50 | 3/0/0 | 77 | 39.2 |
+| SC1 | 18 | 0 | 0 | 1 | 3 | 0 | 1.51 | 1.49 | 0/0/0 | 89 | 39.2 |
+| SC2 | 18 | 15 | 0 | 0 | 0 | 0 | 1.21 | 1.50 | 6/8/0 | 329 | 31.3 |
+| SC4 | 18 | 17 | 0 | 0 | 0 | 0 | 1.06 | 1.50 | 3/13/0 | 487 | 22.2 |
+| SC8 | 18 | 6 | 2 | 4 | 0 | 0 | 1.80 | 1.50 | 4/1/0 | 123 | 39.2 |
 
 Example week-by-week messages (SC2):
 
 - Week 1: planned 158 min, done 158 min, rules K2 -> NONE. "Good week. Next week stays as planned."
 - Week 2: planned 158 min, done 158 min, rules K2 -> NONE. "Good week. Next week stays as planned."
 - Week 3: planned 158 min, done 121 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
-- Week 4: planned 112 min, done 86 min, rules K1, B-25 -> NONE. "You ran less than planned; next week was already reduced by the safety check, so it stays as it is."
-- Week 5: planned 120 min, done 92 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
-- Week 6: planned 117 min, done 89 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
+- Week 4: planned 112 min, done 86 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
+- Week 5: planned 184 min, done 141 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
+- Week 6: planned 184 min, done 141 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
 
 ## Has PB, slow (P75): runner R023052
 
@@ -84,10 +84,10 @@ Component 3 (pacu mode):
 
 | scenario | weeks | K1 | K3b | K4 | U1 | R2 | max actual ACWR | max planned ACWR | dir pass/tie/fail | RMSE vs plan | peak km |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| SC1 | 18 | 0 | 0 | 2 | 3 | 0 | 1.54 | 1.50 | 0/0/0 | 74 | 39.2 |
-| SC2 | 18 | 15 | 0 | 0 | 0 | 0 | 1.21 | 1.50 | 5/9/0 | 667 | 20.0 |
-| SC4 | 18 | 17 | 0 | 0 | 0 | 0 | 1.06 | 1.50 | 5/11/0 | 580 | 20.0 |
-| SC8 | 18 | 5 | 3 | 4 | 0 | 0 | 1.77 | 1.50 | 4/0/0 | 88 | 39.2 |
+| SC1 | 18 | 0 | 0 | 1 | 3 | 0 | 1.50 | 1.48 | 0/0/0 | 91 | 39.2 |
+| SC2 | 18 | 15 | 0 | 0 | 0 | 0 | 1.21 | 1.50 | 6/8/0 | 339 | 31.3 |
+| SC4 | 18 | 17 | 0 | 0 | 0 | 0 | 1.06 | 1.50 | 3/13/0 | 506 | 22.2 |
+| SC8 | 18 | 6 | 2 | 4 | 0 | 0 | 1.80 | 1.50 | 4/1/0 | 124 | 39.2 |
 
 Example week-by-week messages (SC2):
 
@@ -95,8 +95,8 @@ Example week-by-week messages (SC2):
 - Week 2: planned 168 min, done 168 min, rules K2 -> NONE. "Good week. Next week stays as planned."
 - Week 3: planned 168 min, done 129 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
 - Week 4: planned 119 min, done 91 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
-- Week 5: planned 133 min, done 100 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
-- Week 6: planned 116 min, done 88 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
+- Week 5: planned 196 min, done 150 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
+- Week 6: planned 196 min, done 150 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
 
 ## First-timer, median: runner R068088
 
@@ -112,17 +112,17 @@ Component 3 (pacu mode):
 
 | scenario | weeks | K1 | K3b | K4 | U1 | R2 | max actual ACWR | max planned ACWR | dir pass/tie/fail | RMSE vs plan | peak km |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| SC1 | 18 | 0 | 0 | 0 | 3 | 0 | 1.50 | 1.50 | 0/0/0 | 112 | 70.8 |
-| SC2 | 18 | 15 | 0 | 0 | 0 | 0 | 1.36 | 1.50 | 12/2/0 | 154 | 64.6 |
-| SC4 | 18 | 17 | 0 | 0 | 0 | 0 | 1.10 | 1.50 | 5/11/0 | 837 | 46.8 |
-| SC8 | 18 | 9 | 1 | 3 | 0 | 0 | 2.43 | 1.50 | 8/1/0 | 174 | 70.8 |
+| SC1 | 18 | 0 | 0 | 0 | 3 | 0 | 1.44 | 1.49 | 0/0/0 | 120 | 70.8 |
+| SC2 | 18 | 15 | 0 | 0 | 0 | 0 | 1.16 | 1.41 | 11/3/0 | 393 | 64.6 |
+| SC4 | 18 | 17 | 0 | 0 | 0 | 0 | 1.10 | 1.50 | 5/11/0 | 739 | 46.8 |
+| SC8 | 18 | 8 | 1 | 1 | 0 | 0 | 2.49 | 1.41 | 8/0/0 | 214 | 70.8 |
 
 Example week-by-week messages (SC2):
 
 - Week 1: planned 374 min, done 374 min, rules K2 -> NONE. "Good week. Next week stays as planned."
 - Week 2: planned 374 min, done 374 min, rules K2 -> NONE. "Good week. Next week stays as planned."
 - Week 3: planned 374 min, done 309 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
-- Week 4: planned 273 min, done 226 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
-- Week 5: planned 330 min, done 283 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
-- Week 6: planned 349 min, done 299 min, rules K1 -> SCALE. "You missed 1 session this week, so next week is a bit lighter."
+- Week 4: planned 273 min, done 226 min, rules K1, B-25 -> NONE. "You ran less than planned; next week was already reduced by the safety check, so it stays as it is."
+- Week 5: planned 438 min, done 362 min, rules K1, B-25 -> NONE. "You ran less than planned; next week was already reduced by the safety check, so it stays as it is."
+- Week 6: planned 438 min, done 362 min, rules K1, B-25 -> NONE. "You ran less than planned; next week was already reduced by the safety check, so it stays as it is."
 

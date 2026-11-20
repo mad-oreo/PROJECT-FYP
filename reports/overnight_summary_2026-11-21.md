@@ -19,10 +19,9 @@ In SC2 (misses one session a week), pacu prescribes on average **52%** of the or
 2. Component 2's G2 governor over-cuts. Governed load is not monotonic in the week level, because workout switches and the A-25 cutoff interact, and some weeks are cut to ACWR 0.44.
 3. The skipped session becomes a larger share of a shrinking week.
 
-Options for you to decide: a level floor, re-governing only after a change, and/or a governor fix (scan-then-bisect).
+**Decided (21 Nov): option E-prime, implemented as B-27.** A side experiment showed that neither re-governing only after a change nor a corrected bisection fixes it; the cause is that the governor keeps hard sessions and cuts easy volume. With B-27 (hard sessions made easy before volume is cut, only when Component 3 re-governs), SC2 keeps about 85% of the final-weeks km and safety is unchanged. Switch: `INTENSITY_FIRST_GOVERNOR`; pre-change state: git tag `before-e-prime`. After the change (full simulation): SC2 pacu keeps 85% of the final-weeks km (worst 60%), SC4 79% (worst 71%), no run below 50%, 467 tests pass. Side effect: the B-25 guard is used more often (212 weeks, up from 94; with the guard off there would be 183 direction-check fails, up from 80), because the new cut order makes the governed load jump more between nearby levels. Direction check with the guard: 1623 pass / 387 tie / 0 fail (strict 80.7%).
 
 ## Decisions you need to make
-- The plan collapse above.
 - R1 vs R2 precedence. The brief contradicts itself (§4.2 puts R1 first, §5 runs the daily R2 check first); the code follows §5. B-26 now keeps the pain advisory and injury flag when both happen, but the precedence itself is your call.
 - B-25 guard, and whether ties count as direction-check passes (B-16).
 - B-20: re-govern every week, or only after a change.

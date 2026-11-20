@@ -270,3 +270,20 @@ def test_hooks_record_nothing_when_nothing_changes():
     last_normal = [w for w in p.weeks if w.week_type == "normal"][-1]
     r = advance_progression(p, last_normal.label)  # nothing left to move
     assert all("C3:U1" not in w.rule_trace for w in r.weeks)
+
+
+def test_govern_week_intensity_first_option():
+    """B-27 (Component 3 only): an over-cap week loses hard sessions before volume; off by default."""
+    import copy as _copy
+    from components.component2 import config as _cfg
+    p = generate_plan(make_inputs())
+    w0 = next(w for w in p.weeks if w.hard_sessions)
+    low = [0.5 * w0.load / 1.5] * 4  # chronic so low that the week is far over the cap
+    a = _copy.deepcopy(w0, memo={id(w0.ctx): w0.ctx})
+    b = _copy.deepcopy(w0, memo={id(w0.ctx): w0.ctx})
+    govern_week(a, low, _cfg)  # Component 2 as designed: scales volume, may keep hard sessions
+    govern_week(b, low, _cfg, intensity_first=True)
+    assert b.governor["fired"] and b.governor.get("hard_converted", 0) >= 1
+    assert b.hard_sessions == [] and b.acwr <= 1.5 + 1e-9
+    assert b.km >= a.km - 1e-9  # volume kept at least as well as the default cut
+    assert "C3:B-27" in b.rule_trace and "C3:B-27" not in a.rule_trace

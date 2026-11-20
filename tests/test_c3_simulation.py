@@ -16,7 +16,7 @@ from components.component3.logs import validate_log
 from components.component3.models import SKIPPED
 from components.component3.serialize import record_to_dict
 from components.component3.simulation import (
-    SCENARIOS, RpeCounter, direction_check, generate_week, simulate, week_number,
+    SCENARIOS, RpeCounter, direction_check, generate_week, metrics, simulate, week_number,
 )
 from personas.loader import all_personas
 
@@ -182,10 +182,25 @@ def test_cli_replay_matches_simulation(tmp_path):
 def test_b25_guard_keeps_the_unchanged_week():
     """B-25: where the eased week would govern heavier than the unchanged week, the unchanged
     week is kept (a tie); with the guard off the same run has direction-check fails."""
-    run = sim("P08", "SC4")
+    run = simulate("P08", PERSONAS["P08"], "SC4", "pacu", 0, original=original("P08"),
+                   INTENSITY_FIRST_GOVERNOR=False)  # the guard's own behaviour, with Component 2's governor
     guarded = [r for r in run.records if "B-25" in r.rules_fired]
     assert guarded
     for r in guarded:
         assert r.action == "NONE" and r.next_load_after == pytest.approx(r.next_load_counterfactual)
-    raw = simulate("P08", PERSONAS["P08"], "SC4", "pacu", 0, original=original("P08"), K_GOVERNOR_GUARD=False)
+    raw = simulate("P08", PERSONAS["P08"], "SC4", "pacu", 0, original=original("P08"), K_GOVERNOR_GUARD=False,
+                   INTENSITY_FIRST_GOVERNOR=False)
     assert direction_check(raw.records)["fail"] >= 1
+
+
+@pytest.mark.parametrize("pid", ["P03", "P08"])
+def test_intensity_first_stops_plan_collapse(pid):
+    """B-27: a runner who skips one session a week keeps most of the final-weeks volume; the
+    switch off reproduces the collapse. Safety is unchanged either way."""
+    on = metrics(sim(pid, "SC2"))
+    off = metrics(simulate(pid, PERSONAS[pid], "SC2", "pacu", 0, original=original(pid),
+                           INTENSITY_FIRST_GOVERNOR=False))
+    assert on["end_km_ratio"] >= 0.75 and off["end_km_ratio"] < 0.5
+    assert on["short_easy_runs_final_plan"] < off["short_easy_runs_final_plan"]
+    for m in (on, off):
+        assert m["planned_acwr_over_cap"] == 0 and m["prescribed_vs_actual_over_cap"] == 0

@@ -177,6 +177,10 @@ it equals updating week by week. `--state` (a previous result) supplies the date
 
 `engine.py` runs them in the order of the Component 3 brief, Section 5.
 
+When Component 3 re-governs a week against the runner's actual history, an over-cap week
+loses its hard sessions before its volume (B-27, `INTENSITY_FIRST_GOVERNOR` in `config.py`);
+Component 2's own plans are unaffected. Set it to `False` for Component 2's governor as designed.
+
 ### Controller modes
 
 `CONTROLLER_MODE` in `config.py` (or `--mode`): `open_loop` (no adjustments: the

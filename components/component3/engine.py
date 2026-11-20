@@ -356,10 +356,12 @@ def _process_week(plan: PlanResult, w: Week, logs: Sequence[SessionLog], checkin
             rules.append("F1")
             rec_notes.append(Message("RACE_WEEK_UNCHANGED", "Next week is race week; it is not changed (F1)."))
         elif which == "K1":
-            plan = scale_week(cf_plan, nxt.label, kd.factor, load_history=h1_loads(state, cfg))
+            plan = scale_week(cf_plan, nxt.label, kd.factor, load_history=h1_loads(state, cfg),
+                intensity_first=cfg.INTENSITY_FIRST_GOVERNOR)
             rec.action, rec.factor = SCALE, kd.factor
         elif which == "K4":
-            plan = cap_week_level(cf_plan, nxt.label, level, load_history=h1_loads(state, cfg))
+            plan = cap_week_level(cf_plan, nxt.label, level, load_history=h1_loads(state, cfg),
+                intensity_first=cfg.INTENSITY_FIRST_GOVERNOR)
             rec.action = CAP_LEVEL
             if kd.factor is not None:
                 rec.factor = kd.factor
@@ -374,7 +376,8 @@ def _process_week(plan: PlanResult, w: Week, logs: Sequence[SessionLog], checkin
                 plan, rec.action = cf_plan, NONE
         if u1_eligible(state.streak, m, week_index, state.last_u1_index, w, nxt, cfg):
             rules.append("U1")
-            new = advance_progression(plan, nxt.label, load_history=h1_loads(state, cfg))
+            new = advance_progression(plan, nxt.label, load_history=h1_loads(state, cfg),
+                intensity_first=cfg.INTENSITY_FIRST_GOVERNOR)
             changed = any(abs(a.level_km - b.level_km) > cfg.FLOAT_EPS for a, b in zip(plan.weeks, new.weeks))
             if changed:
                 plan, rec.action = new, STEP_FORWARD
@@ -415,7 +418,8 @@ def _catch_up(plan: PlanResult, w: Week, nxt: Optional[Week], m: WeekMeasures, r
     if floor:
         rec.notes.append(Message("CATCHUP_FLOOR", "Catch-up target below 0 min; floored (Section 8)."))
     if abs(f - 1.0) > cfg.FLOAT_EPS:
-        plan = scale_week(plan, nxt.label, f, rule="C3:CATCHUP", load_history=h1_loads(state, cfg))
+        plan = scale_week(plan, nxt.label, f, rule="C3:CATCHUP", load_history=h1_loads(state, cfg),
+                intensity_first=cfg.INTENSITY_FIRST_GOVERNOR)
         rec.action, rec.factor = SCALE, f
     _fill_next(rec, before, plan.week(nxt.label))
     rec.user_message = user_message(rec.action, rec.rules_fired, m)

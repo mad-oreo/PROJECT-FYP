@@ -96,6 +96,11 @@ KP = 0.5  # K1 gain. OWN DESIGN (B-8)
 # workout switch plus the A-25 cutoff can convert one version to easy), keep the
 # unchanged week. OWN DESIGN (B-25). False = report the raw behaviour.
 K_GOVERNOR_GUARD = True
+# Governor option used whenever Component 3 re-governs against actual history: an
+# over-cap week loses its hard sessions (made easy, volume kept) before volume is
+# scaled. Stops the plan collapsing when a runner keeps under-delivering. Component
+# 2's own plans are not affected. OWN DESIGN (B-27). False = Component 2's governor as designed.
+INTENSITY_FIRST_GOVERNOR = True
 DEADBAND = 0.10  # K1/K2 boundary on e. OWN DESIGN (B-8)
 OVERDO_STREAK_MAX = 0.20  # K3a/K3b boundary on e. OWN DESIGN (B-8)
 

@@ -32,13 +32,13 @@ def apply_recovery(plan: PlanResult, nxt: Week, rule: str, state: ControllerStat
         return plan, NONE, ["F1"], [Message("RACE_WEEK_UNCHANGED",
                                             "Next week is race week; Component 3 does not change it (F1).")]
     if nxt.week_type == TAPER:  # F2, B-5
-        return strip_hard_sessions(plan, nxt.label, load_history=hist), RECOVERY_ACTION, ["F2"], [
+        return strip_hard_sessions(plan, nxt.label, load_history=hist, intensity_first=cfg.INTENSITY_FIRST_GOVERNOR), RECOVERY_ACTION, ["F2"], [
             Message("TAPER_HARD_SESSIONS_REMOVED", "Next week is a taper week: its hard sessions are made easy "
                                                    "and its taper volume is kept (F2, B-5).")]
     if rule == "R3" and nxt.week_type == RECOVERY:  # F4
         return plan, NONE, ["F4"], [Message("ALREADY_RECOVERY", "Next week is already a recovery week (F4).")]
     extra = ["F3"] if nxt.week_type == HOLD else []
-    return make_recovery_week(plan, nxt.label, load_history=hist), RECOVERY_ACTION, extra, []
+    return make_recovery_week(plan, nxt.label, load_history=hist, intensity_first=cfg.INTENSITY_FIRST_GOVERNOR), RECOVERY_ACTION, extra, []
 
 
 @dataclass
