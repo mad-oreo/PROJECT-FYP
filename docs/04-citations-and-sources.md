@@ -36,7 +36,10 @@ against the file — check before citing; **[FLAG]** = has an open issue (see be
 | `DDPG-LSTM_Framework_for_Personalized_Athlete_Training_Plan.md` | Wu, J. (2025), *Informatica* 49 | DDPG-LSTM — **scoped out**; future work / related work | **[READ]** |
 | `gradient_boost_paper1.md`, `Using_ML_to_support_marathon_runners.md` | Smyth et al. (2022) | Six ML algos, Gradient Boosting best; ACWR disruption risk + CBR plan rec | **[READ]** [CH2] |
 | `Running_Pace_Adjustment_..._Fuzzy_Logic_and_Machine_Learning.md` | Dziomdziora & Taibi (2022) *(verify)* | Precedent for **fuzzy logic** in training (technique only) | **[VERIFY]** |
-| `Win_Your_Race_Goal_..._Prediction_of.md` | Dash (2024) *(verify)* | Cross-distance conversion candidate (generalised approach) | **[VERIFY]** |
+| `Win_Your_Race_Goal_..._Prediction_of.md` | Dash, S. (2024), *Sports Medicine International Open*, 8, DOI 10.1055/a-2401-6234 (checked against the corpus file header, 21 Nov 2026) | Was a cross-distance conversion candidate; dropped (D7): LSTM on full running logs of 15 runners. Related work only | **[READ]** (bibliographic details) |
+| `A_simple_relationship_for_predicting_marathon.md` (articles: Tanda) | Tanda (2022) per the proposal | The proposal cited "Riegel, 1981 as cited in Tanda, 2022". **Replaced** by the primary Riegel (1981) citation below | Secondary route no longer needed |
+| *(PDF, not in corpus; read 21 Nov 2026 from a scanned copy, rrtc.net/Articles/ARHE.pdf)* | Riegel (1981), *American Scientist*, 69(3), 285–290 | Power-law form t = a·x^b (Table 1, p. 286); endurance range 3.5–230 min (p. 285); world-class runners b = 1.08, men 1.07732, women 1.08283; men 40–70 (age-group records) 1.05–1.06 (p. 286 text, Table 1; Fig. 3, p. 288). **1.06 is not Riegel's general value** — do not write "Riegel's exponent of 1.06" | **[READ]** |
+| *(open access, read 21 Nov 2026 at link.springer.com)* | Vickers & Vertosick (2016), *BMC Sports Science, Medicine and Rehabilitation*, 8, Article 26 | N = 2,303 recreational runners (internet survey). Riegel well calibrated up to the half marathon, marathon ≥ 10 min too fast for about half of runners (Abstract; Results, Table 4, Fig. 2c); used k = 1.07, sensitivity 1.06/1.08, 1.08 "improved estimates slightly" (Methods; Results); reports Runner's World calculator uses 1.06 (Methods, ref. 1). Note: it calls Riegel's 40–70 group "recreational", but Riegel's figures are age-group records | **[READ]** |
 | `Analysis_of_Training_Optimization_..._Genetic_Algorithm.md` | Feng et al. (2024) — AH-GA | Related work (GA-based training optimisation) | **[CH2]** [FLAG] |
 | `A_fitness_training_optimization_..._heart_rate_prediction_under.md` | Zhu et al. (2022), *Methods* | HR-zone prediction via LSTM (related work) | **[READ]** [CH2] |
 | `Scientific_Programming_-_2022_-_Zhou_-_Sports_Achievement_Prediction...` | Zhou (2022) | DNN beats regression/grey models for sports prediction (related work) | **[CH2]** |
@@ -159,6 +162,14 @@ is not implemented.
 
 **Secondary only (never in the reference list):** Bosquet et al. (2007), Midgley et
 al. (2007) and Boullosa et al. (2020), each cited as "as cited in Knopp et al. (2024)".
+
+## References for the cross-distance conversion (APA 7, verified 21 Nov 2026)
+
+- Riegel, P. S. (1981). Athletic records and human endurance: A time-vs.-distance equation describing world-record performances may be used to compare the relative endurance capabilities of various groups of people. *American Scientist, 69*(3), 285–290.
+- Vickers, A. J., & Vertosick, E. A. (2016). An empirical study of race times in recreational endurance runners. *BMC Sports Science, Medicine and Rehabilitation, 8*, Article 26. https://doi.org/10.1186/s13102-016-0052-y
+- Dash, S. (2024). Win your race goal: A generalized approach to prediction of running performance. *Sports Medicine International Open, 8*. https://doi.org/10.1055/a-2401-6234 (related work only)
+
+Not cited: Riegel's 1977 *Runner's World* article (not located; Wikipedia is not a source).
 
 ## References used by Component 2 (APA 7)
 

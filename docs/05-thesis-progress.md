@@ -11,14 +11,40 @@
 
 ## Immediate next actions
 
-1. **Lock the cross-distance conversion method** (Component 1): Dash generalised
-   approach vs. power-law baseline. Document the chosen formula and its exact
-   source. *(`docs/02-components-design.md`, [OPEN])*
+1. ~~Lock the cross-distance conversion method~~ — done 21 Nov 2026: Riegel power
+   law, exponent 1.06 (D7, P-2); sources Riegel (1981) and Vickers & Vertosick (2016)
+   verified.
 2. **Finalise Chapter 3** — all three components fully written, in the concise
    paragraph register. K-value and ACWR-ceiling rationale stay deferred to Ch 4.
 3. **Citation cleanup** — work through the flagged items in
    `docs/04-citations-and-sources.md`, especially verifying Gabbett (2016) before
    any direct citation of the 1.5 cap.
+
+## Stage 4: integrated prototype (started 21 Nov 2026, D10)
+
+Goal: a runner gets a prediction, a plan, logs a week and sees the plan adjust, all on
+the real Component 1/2/3 code. Streamlit (`app/streamlit_app.py`) on top of `pacu/`.
+
+| Screen | Collects / shows | Calls |
+|---|---|---|
+| 1 Prediction | the model's 11 inputs + target distance; marathon time, Riegel times, typical-error band, out-of-range warnings | C1 `models/model.joblib`, `src/riegel.py` (P-2) |
+| 2 Plan setup | easy pace, 3 recovery questions, injury flag, race/start date, long-run day, max HR | `pacu.handoff` (P-1) -> C2 `generate_plan` |
+| 3 Training plan | weeks, phases, sessions, zones, paces, warnings, rule traces; original vs current km | `PlanResult` |
+| 4 This week | log each session (done/skipped, minutes, RPE, km) + weekly check-in (3 recovery questions, pain) | C3 `SessionLog`, `WeeklyCheckIn` |
+| 5 Adjustments | what changed next week and why, week by week | C3 `replay` -> `AdjustmentRecord` |
+
+Demo clock: the runner's "today" moves one week per submitted week, so a viva can run a
+whole plan in minutes. Runner state is one JSON file per runner (`app_data/`, git-ignored);
+Component 3 replays every log from the original plan each time, like the CLI.
+
+Mockup mismatches fixed in the prototype: model inputs replace the mockup's easy-HR/slider
+inputs; no "learns over time" claim; adjustment is weekly after the check-in (not after
+each run); adherence shown in minutes (B-12), not "key sessions done"; a weekly check-in
+screen is added; the name is PACU, not PaceForge.
+
+Done when: one runner can go through every screen on the real engine, the demo clock shows
+K1 easing, U1 step-forward and the R1 pain path, an end-to-end test passes, Component 2
+output stays byte-identical, and screenshots exist for Chapters 3 and 4.
 
 ## Chapter 4 plan (when it starts)
 
@@ -30,7 +56,7 @@
 
 ## Open questions (decide and record in `docs/03-decisions-and-scope.md`)
 
-- [ ] Cross-distance conversion: Dash vs. power-law? *(D7)*
+- [x] Cross-distance conversion: Riegel power law, exponent 1.06 (21 Nov 2026, D7)
 - [ ] Inference-time feature gap: reduced-feature model, imputation, or documented
       "demo uses full features" caveat? *(see C1)*
 - [ ] Recovery score: confirm self-report primary vs. computed composite for the

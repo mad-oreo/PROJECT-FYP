@@ -88,9 +88,9 @@ def main(argv: list[str] | None = None) -> int:
              "Demo inputs (not design rules): easy pace = predicted marathon pace + 60 s/km; recovery "
              "answers (4, 4, 4) at plan creation and in every simulated weekly check-in (Component 3 "
              "`SIM_DEFAULT_CHECKIN`); no injury flag; plan 2026-12-07 to race 2027-04-11; current km = the "
-             "runner's `weekly_km`. Cross-distance conversion: Riegel, exponent 1.06 (`src/riegel.py`; "
-             "the conversion method is still an open decision; the 1.06 exponent has no verified "
-             "source in docs/04 yet). Handoff rule P-1: a runner with a marathon PB skips the entry "
+             "runner's `weekly_km`. Cross-distance conversion: Riegel power law (Riegel, 1981), exponent "
+             "1.06 (`src/riegel.py`; P-2: conventional default, so the 5K/10K/HM times are on the slow, "
+             "conservative side for recreational runners; Vickers & Vertosick, 2016). Handoff rule P-1: a runner with a marathon PB skips the entry "
              "minimum (the plan carries a BELOW_ENTRY_MINIMUM warning); first-timers keep the check.", "",
              "Reading the Component 3 tables: *max actual ACWR* is the runner's logged load ratio. In SC1 "
              "(perfect runner) it can sit slightly above 1.5 because logged RPE is a whole number (B-15: "

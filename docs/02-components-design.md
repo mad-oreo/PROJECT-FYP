@@ -23,14 +23,14 @@ distances (5K, 10K, 21.1K, 42.2K).
 - **Strong legitimate predictors:** `personal_best_minutes`, `vo2_max`,
   `weekly_mileage_km`, `long_run_distance_km`, experience.
 
-**Cross-distance conversion — [OPEN decision].** The dataset is marathon-only, so a
-marathon prediction must be converted to the other distances. Two candidates:
-- **Dash generalised approach** (`Win_Your_Race_Goal_...md`) — a generalised
-  prediction-of-finish-time method.
-- **Power-law baseline** (e.g. Riegel-style time–distance scaling) as the simpler
-  fallback.
-Decision still needs to be locked. Whichever is chosen, document the formula and
-its source precisely.
+**Cross-distance conversion — decided 21 Nov 2026 (D7).** The dataset is
+marathon-only, so a marathon prediction is converted to the other distances with
+Riegel's power law, T2 = T1 × (D2 / D1)^1.06 (`src/riegel.py`). Form: Riegel (1981),
+Table 1, p. 286. Exponent 1.06: conventional default, own-design item P-2 (Riegel's own
+world-class value is 1.08). Limitation: Vickers & Vertosick (2016) found it too fast
+for recreational marathons. Dash (2024) was the other candidate but needs each
+runner's full running log, which PACU does not have. Details: `docs/03` D7,
+`ASSUMPTIONS.md` P-2.
 
 **Honesty note:** because data is synthetic and marathon-only, frame this component
 as a **methodological pipeline demonstration**, not a real-world accuracy claim.

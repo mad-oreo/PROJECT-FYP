@@ -27,8 +27,8 @@ pushed harder; runners who miss sessions get an easier next week.
 1. **Component 1 — Race time prediction** (`notebooks/`, `src/pipeline.py`).
    Supervised regression on `train.csv` (11 app-friendly inputs, personal best
    optional), saved as `models/model.joblib` (HistGradientBoosting). Converted across
-   distances with Riegel 1.06 (`src/riegel.py`) — the conversion method is still an
-   open decision and 1.06 has no verified source.
+   distances with Riegel 1.06 (`src/riegel.py`; decision D7, own-design P-2: the form is
+   Riegel 1981, the 1.06 exponent is a convention, not Riegel's fitted value).
 2. **Component 2 — Training plan generation** (`components/component2/`). A staged
    crisp IF-THEN rule engine: capacity rules C1–C4, Daniels periodisation, session
    synthesis, ACWR governor. No fuzzy logic (dropped Nov 2026, decision D9).
@@ -196,13 +196,11 @@ README.md        how to run each component, inputs/outputs, rule families
   `reports/c3_simulation.md`, `reports/full_pipeline_current.md`).
 
 ### Open items
-1. **Lock the cross-distance conversion method** (Dash vs. power-law/Riegel) and find
-   a verified source; Riegel currently also sets every plan's training paces.
-2. Reconcile the 4-week ACWR window: Component 2 tags it OWN DESIGN (A-42), Component 3
+1. Reconcile the 4-week ACWR window: Component 2 tags it OWN DESIGN (A-42), Component 3
    tags it LIT Smyth et al. (2022) (a secondary citation of Barros/Bowen).
-3. Citation cleanup: verify Gabbett (2016) for the ACWR 1.5 figure against the primary
+2. Citation cleanup: verify Gabbett (2016) for the ACWR 1.5 figure against the primary
    paper; Connor, Beato & O'Neill (2022) is verified (team-sport context).
-4. Notebook housekeeping: notebook 02 selects on test MAE; notebook 03 still mentions
+3. Notebook housekeeping: notebook 02 selects on test MAE; notebook 03 still mentions
    fuzzy logic; the notebooks say "PaceForge" instead of PACU.
 
 Full task list and open questions: `docs/05-thesis-progress.md`.
