@@ -168,6 +168,26 @@ def main(argv: list[str] | None = None) -> int:
         "- SC8 rows in the tables: maxima = max over seeds; direction-check and over-cap counts = sum over "
         "seeds; all other columns = mean over seeds. Per-seed rows are in `c3_simulation_sc8_seeds.csv`.",
         "",
+        "## Rule names used in this report",
+        "",
+        "Modes: `open_loop` = no adjustments (baseline); `catch_up` = missed minutes added back (Connor et al., "
+        "2022 baseline); `adaptive` = all Component 3 rules (proposed controller).",
+        "",
+        "| ID | Name | ID | Name |",
+        "|---|---|---|---|",
+        "| R1 | Pain (easier week; twice in a row = pause) | K1 | Ease next week (ran under plan) |",
+        "| R2 | Training break (7+ days, re-plan) | K2 | On plan (no change) |",
+        "| R3 | Low recovery (easier week) | K3a / K3b | Slightly above plan / Too much too soon (note only) |",
+        "| U1 | Step forward (progression one week earlier) | K4 | Load-spike cap (runner's ACWR > 1.5) |",
+        "| N1 | Easy runs too hard (note) | N2 | Consider a new prediction (note) |",
+        "| F1 | Race-week protection | B-16 | Direction check |",
+        "| B-25 | Governor guard (keep the unchanged week if easing comes out heavier) | B-27 | Intensity before "
+        "volume (governor drops hard sessions before cutting volume) |",
+        "",
+        "SC1 Perfect, SC2 Misses 1 session a week, SC3 Misses a whole week, SC4 Steady 70%, SC5 Overdoer, "
+        "SC6 Low recovery spike, SC7 Pain, SC8 Random disturbance. ACWR = acute:chronic workload ratio "
+        "(this week's load / mean of the previous 4 weeks). Full list of IDs: Component 3 brief, Section 1.1.",
+        "",
         "## Success criteria (brief Section 9)",
         "",
     ]
