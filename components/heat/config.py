@@ -3,9 +3,11 @@
 Tags: LIT (only Section 11 sources), OWN DESIGN (E-n, listed in ASSUMPTIONS.md),
 DEFINITION, FROM COMPONENT 2 / FROM COMPONENT 3 (imported, never duplicated).
 
-VERIFICATION STATUS (Romaniszyn rule, CLAUDE.md): none of the Section 11 papers is in the
-corpus yet, so every literature number is tagged "LIT (UNVERIFIED: ...)". It must be checked
-against the paper (page / table) before it is cited in the thesis.
+VERIFICATION STATUS (Romaniszyn rule, CLAUDE.md): all Section 11 sources were read on
+21 Nov 2026 from the PDFs in "new articles/" (page / table given in each tag; details in
+docs/04-citations-and-sources.md). Two values stay flagged: the 0.019 upper bound of E-6
+(not reproducible from Tan et al.'s text, and confounded with time of day) and the
+attribution of the W4 table (content verified, source URL pending).
 """
 from __future__ import annotations
 
@@ -47,41 +49,56 @@ COORD_DECIMALS = 1  # W1: coordinates rounded to 1 decimal (~11 km) before stora
 USUAL_RUN_TIME_DEFAULT = "06:30"  # brief 3.1 default. UI DEFAULT
 
 # --- WBGT (W3) ----------------------------------------------------------------------------
-# Liljegren method via pywbgt (Wodzicki, GPL-3.0); LIT (UNVERIFIED: Kong & Huber, 2022) for
-# preferring Liljegren over simplified WBGT; Liljegren et al. (2008) only "as cited in Kong &
-# Huber, 2022". The library's own wind height conversion, stability class and minimum wind
+# Liljegren method via pywbgt (Wodzicki, GPL-3.0). LIT: Kong & Huber (2022), Abstract:
+# sWBGT "greatly overestimates heat stress in hot-humid areas"; "Liljegren's approach should be
+# preferred". Liljegren et al. (2008) only "as cited in Kong & Huber, 2022" (Introduction: RMS
+# difference < 1 C). The library's own wind height conversion, stability class and minimum wind
 # speed defaults are used (brief W3: "use the library's own ... handling").
 WIND_HEIGHT_M = 10.0  # DEFINITION: Open-Meteo wind_speed_10m is measured at 10 m
 RADIATION_AVG_MIN = 60.0  # DEFINITION: Open-Meteo radiation = mean of the preceding hour (pywbgt "avg")
 
 # --- heat levels (W4) ---------------------------------------------------------------------
 # Lower bound inclusive: L1 < 21; L2 21-<25; L3 25-<28; L4 28-<31; L5 >= 31.
-# LIT (UNVERIFIED: Japan Sports Association, 2019, via the Japan Ministry of the Environment
-# heat-illness site) for the four cut-offs and the labels; LIT (UNVERIFIED: Racinais et al.,
-# 2023) for the colour-coded 1-5 format only.
+# LIT: Japan Ministry of the Environment heat-illness WBGT guide (table in the corpus as
+# "new articles/Screenshot 2026-11-21 150320.png"): < 21 Almost safe, 21-25 Caution, 25-28
+# Warning, 28-31 Severe Warning, >= 31 Danger. Content verified; the page URL / retrieval date
+# and the Japan Sports Association (2019) attribution are still to be recorded.
+# LIT: Racinais et al. (2023), Abstract p. 8 and Fig. 3F p. 10, for the colour-coded 1-5 format
+# only (the consensus gives no threshold table).
 LEVEL_BOUNDS = (21.0, 25.0, 28.0, 31.0)
 LEVEL_LABELS = {1: "Almost safe", 2: "Caution", 3: "Warning", 4: "Severe warning", 5: "Danger"}
-LEVEL_COLOURS = {1: "#2b83ba", 2: "#a6d96a", 3: "#fdd835", 4: "#fb8c00", 5: "#d7191c"}  # DEFINITION (UI)
+LEVEL_COLOURS = {1: "#2b83ba", 2: "#9fd3f7", 3: "#fdd835", 4: "#fb8c00", 5: "#d7191c"}  # DEFINITION (UI), hues as in the W4 table
 
 # --- personal baseline (W6) -----------------------------------------------------------------
 BASELINE_DAYS = 30  # median WBGT at the usual run time over the past 30 days. OWN DESIGN (E-4)
 
 # --- advice (W7-W10) ------------------------------------------------------------------------
 # W7: pace_adj = pace x (1 + HEAT_PACE_COEF x max(0, WBGT_mean - baseline)).
-# Placeholder inside the recreational range 0.006 (LIT (UNVERIFIED: Inoue et al., 2026), Naji's
-# own per-degree calculation) to 0.019 (LIT (UNVERIFIED: Tan et al., 2022), Naji's own
-# calculation). Applying a Twb- or sWBGT-based slope to WBGT is own design. OWN DESIGN (E-6)
+# Placeholder inside the recreational range 0.006 to 0.019. OWN DESIGN (E-6)
+# Lower bound, LIT: Inoue et al. (2026), Table 3 (p. 7), Model 2: Event T22 +15.74 min vs T23
+#   for sWBGT 22.2 vs 11.2 C (Methods p. 4) -> 15.74 / 11.0 / 223.3 min (T23 mean, Table 1 p. 5)
+#   = 0.0064 per C. Cool range only; T22 -> H23 (22.2 -> 31.5 C) gives (41.42 - 15.74) / 9.3 /
+#   233.8 = 0.0118 per C.
+# Upper bound, LIT: Tan et al. (2022), Abstract p. 373 and Table 2 p. 381: +559 s per +1.5 C Twb.
+#   FLAG: the per-degree % needs a mean finish time the text does not give, and the 559 s compares
+#   the 0400 races (2017-18) with the 1800 race (2019), so it includes a time-of-day effect.
+# Applying a Twb- or sWBGT-based slope to WBGT is own design.
 HEAT_PACE_COEF = 0.010
-EV5_COEFS = (0.003, 0.006, 0.010, 0.019)  # EV5 sensitivity set; 0.003 = LIT (UNVERIFIED: Mantzios et al., 2022), elite floor
+EV5_COEFS = (0.003, 0.006, 0.010, 0.019)  # EV5 sensitivity set (brief Section 9)
+#   0.003 elite floor, LIT: Mantzios et al. (2022), Results p. 157: elite races, 0.4% +/- 0.4% per
+#   1 C WBGT increase across events, marathon 0.2%.
 PACE_ADJUST_MAX_LEVEL = 3  # W7 applies when the window level <= L3. DEFINITION (brief W7)
 EFFORT_MODE_MIN_LEVEL = 4  # W8 effort mode from L4 (WBGT >= 28). OWN DESIGN (E-7);
-#   support: NCAA/ACSM (1975) rule, LIT (UNVERIFIED: as cited in Ely et al., 2007)
+#   support: W4 table ("above 28 ... endurance races should be avoided"); American College of
+#   Sports Medicine (1975) / NCAA rule, no races > 16 km above WBGT 28 C, LIT: as cited in Ely et
+#   al. (2007), Discussion p. 491 (secondary).
 SAFETY_SWAP_MIN_LEVEL = 4  # W10 fires at a planned-time level >= L4. DEFINITION (brief W10)
 SWAP_MOVE_MAX_LEVEL = 3  # W10 option 1 only if the W9 window is <= L3. DEFINITION (brief W10)
 DANGER_LEVEL = 5  # W10: no outdoor run at that time; HEAT_DANGER. DEFINITION (brief W10)
 ALLOWED_RUN_HOURS = (5, 21)  # W9: start times on the hour from 05:00 to 21:00 inclusive. OWN DESIGN (E-8)
 BEST_TIME_MIN_GAIN = 1.0  # W9: show a better time only if its WBGT mean is >= 1.0 C lower. OWN DESIGN (E-8)
-#   W9 start time is the strongest lever on heat exposure: LIT (UNVERIFIED: Vandelanotte et al., 2026)
+#   W9 support, LIT: Vandelanotte et al. (2026), Results p. 12: a better start time cut cumulative
+#   heat exposure by 26-35%, more than the route change (16.5%); 100-km hiking event, Belgium.
 
 # --- W13 (Component 3 messages) ---------------------------------------------------------------
 HEAT_MSG_MIN_LEVEL = 3  # W13: a flagged run counts as hot at level >= L3. DEFINITION (brief W13)

@@ -181,9 +181,7 @@ every rule but are odd training, e.g. a 2.2 km long run next to 3 x 1 min thresh
 # Heat Engine: own-design assumptions (E-n)
 
 Brief: `..\Claude outputs\heat-engine-claude-code-prompt.md` (Section 10). Prefix E- ("environment").
-Every number is in `components/heat/config.py`. **Literature status:** none of the brief's Section 11
-papers is in the corpus yet, so every literature number is tagged `LIT (UNVERIFIED: ...)` and must be
-checked against the paper before it is cited (Romaniszyn rule).
+Every number is in `components/heat/config.py`. **Literature status:** all Section 11 sources were read on 21 Nov 2026; locations and two flags (the 0.019 upper bound and the W4 table's attribution) are in `docs/04-citations-and-sources.md`.
 
 | ID | Assumption | Origin | Code location |
 |---|---|---|---|
@@ -192,11 +190,11 @@ checked against the paper before it is cited (Romaniszyn rule).
 | E-3 | **Window pace from the mean WBGT, window level from the highest hourly WBGT** (safety errs high). | Brief | `window.py: window`; `advice.py` |
 | E-4 | **Baseline = the runner's own usual conditions**: 30-day median WBGT at the usual run time at home, not the cool optimum from the literature (the entered easy pace was already run in that heat). The value for each day is the hour containing the usual run time (W5 convention). Recomputed only for a new plan version (R2 re-plan or resume). | Brief | `baseline.py`; config `BASELINE_DAYS`; `pacu/heat.py: ensure_baseline` |
 | E-5 | **No faster targets when cooler than the baseline.** | Brief | `advice.py: adjusted_pace` |
-| E-6 | **HEAT_PACE_COEF = 0.010 per C** placeholder inside the recreational range 0.006 (Inoue et al., 2026) to 0.019 (Tan et al., 2022), both per-degree values Naji's own calculation from their reported numbers (both UNVERIFIED here). Applying a Twb- or sWBGT-based slope to WBGT is own design. Final value pending EV5. | Brief | config `HEAT_PACE_COEF`, `EV5_COEFS` |
-| E-7 | **Effort mode from L4 (WBGT >= 28).** | Brief | config `EFFORT_MODE_MIN_LEVEL`; `advice.py` |
+| E-6 | **HEAT_PACE_COEF = 0.010 per C** placeholder inside 0.006 to 0.019. Lower bound reproduced from Inoue et al. (2026), Table 3 Model 2: +15.74 min for +11.0 C sWBGT on a 223.3 min mean = 0.64%/C, but that is the cool range (11 -> 22 C); the same table gives 1.18%/C for 22 -> 31.5 C, the range Malaysian runners train in. Upper bound 0.019 from Tan et al. (2022) is FLAGGED: not reproducible from the text (no mean finish time) and the +559 s per +1.5 C Twb compares morning (0400) with evening (1800) races, so it includes a time-of-day effect. Applying a Twb- or sWBGT-based slope to WBGT is own design. Final value pending EV5. | Brief | config `HEAT_PACE_COEF`, `EV5_COEFS` |
+| E-7 | **Effort mode from L4 (WBGT >= 28).** Supported by the W4 table ("above 28 ... endurance races should be avoided") and the ACSM (1975) rule as cited in Ely et al. (2007), p. 491. | Brief | config `EFFORT_MODE_MIN_LEVEL`; `advice.py` |
 | E-8 | **ALLOWED_RUN_HOURS 05:00-21:00** (start times on the hour, both ends included), **BEST_TIME_MIN_GAIN 1.0 C**. | Brief | config; `advice.py: best_start` |
 | E-9 | **Swaps keep the planned minutes; the Heat Engine never edits the plan.** If "rest" is chosen, Component 3 counts the session as skipped and eases next week: known limitation (no "skipped for heat" reason yet, future work). | Brief | `advice.py` (W10) |
-| E-10 | **W13 changes messages only.** M5 still blocks U1 after hot hard sessions (conservative: amateurs tolerate heat less well, Racinais et al., 2023, UNVERIFIED). | Brief | `components/component3/heat_notes.py` |
+| E-10 | **W13 changes messages only.** M5 still blocks U1 after hot hard sessions (conservative: amateurs tolerate heat less well, Racinais et al., 2023, p. 20). | Brief | `components/component3/heat_notes.py` |
 | E-11 | **Replay only maps to days at least 7 days old** (Historical API delay), using the same month and day of the most recent such year; 29 Feb -> 28 Feb. Answer to the brief's Section 8 question, approved by Naji (21 Nov 2026). | Build + Naji | `provider.py: map_replay_date`; config `ARCHIVE_LAG_DAYS` |
 
 **Implementation notes (not design choices):** the WBGT library (pywbgt 3.0.7, Wodzicki, GPL-3.0)

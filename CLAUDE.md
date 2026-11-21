@@ -42,7 +42,8 @@ pushed harder; runners who miss sessions get an easier next week.
 `..\Claude outputs\heat-engine-claude-code-prompt.md`). Weather-aware training advice (W1-W13):
 Liljegren WBGT via `pywbgt`, heat levels, heat-adjusted paces, best start time, safety swaps.
 Advice only, never edits the plan; W13 in Component 3 sits behind `HEAT_ENABLED` (default off).
-Own-design items E-1 to E-11; its 8 literature sources are **not verified yet** (`LIT (UNVERIFIED: ...)`).
+Own-design items E-1 to E-11; its literature sources were read 21 Nov 2026 (`docs/04`), with two flags: the
+0.019 upper bound of E-6 (Tan et al., 2022) and the W4 table's source URL.
 
 **Stage 4 — prototype app** (`app/streamlit_app.py` on top of `pacu/`, decision D10,
 started Nov 2026). One Streamlit app runs C1 → C2 → C3 for one runner with a demo clock.
@@ -81,7 +82,7 @@ Full design: `docs/02-components-design.md`.
    `SOURCE: TBC` or `DEFINITION`; in `components/component3/config.py` it is
    `LIT:` (only the brief's Section 11 sources), `OWN DESIGN (B-n)`, `DEFINITION` or
    `FROM COMPONENT 2` (imported, never duplicated); in `components/heat/config.py` it is `LIT`
-   (heat brief Section 11 only, `UNVERIFIED` until read), `OWN DESIGN (E-n)`, `DEFINITION` or `FROM COMPONENT n`. Own-design items are listed in
+   (heat brief Section 11 only, location given), `OWN DESIGN (E-n)`, `DEFINITION` or `FROM COMPONENT n`. Own-design items are listed in
    `ASSUMPTIONS.md` (A-n for Component 2, P-n for the Component 1 → 2 handoff, B-n for
    Component 3) with code locations. The easing polarity and the K gain are Naji's
    contributions, never literature-derived. No number may be hard-coded outside config.

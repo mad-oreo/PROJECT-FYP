@@ -171,22 +171,39 @@ al. (2007) and Boullosa et al. (2020), each cited as "as cited in Knopp et al. (
 
 Not cited: Riegel's 1977 *Runner's World* article (not located; Wikipedia is not a source).
 
-## Heat Engine sources (brief Section 11) — ALL [VERIFY]
+## Heat Engine sources (brief Section 11) — read 21 Nov 2026
 
-None of these is in the corpus yet. Until each is read, code comments tag them `LIT (UNVERIFIED: ...)`
-and nothing is cited in the thesis. Add the PDFs to `new articles/` and verify each against a page or table.
+All read from the PDFs / screenshot in `new articles/`. Page numbers are the journal's printed pages
+unless the paper uses article numbers. Status: **[READ]** = the claim is in the paper at that location;
+**[FLAG]** = read, but the brief's use needs a correction.
 
-| Use in the Heat Engine | Source (as given in the brief) | What it may support, and only this | Status |
+| Use in the Heat Engine | Source | What it supports (location) | Status |
 |---|---|---|---|
-| W4 cut-offs 21 / 25 / 28 / 31 C and labels | Japan Sports Association (2019), via the Japan Ministry of the Environment heat-illness site | The five WBGT bands | **[VERIFY]** |
-| W4 1-5 colour format; estimated vs measured WBGT; amateurs tolerate less heat (E-10) | Racinais et al. (2023), IOC consensus | Scale **format** only (no threshold table), measurement point, E-10 rationale | **[VERIFY]** |
-| W3 Liljegren preferred; sWBGT overestimates in hot-humid climates | Kong & Huber (2022), *Earth's Future* (code: QINQINKONG/PyWBGT) | Method choice. Liljegren et al. (2008) only "as cited in Kong & Huber, 2022" (**secondary**) | **[VERIFY]** |
-| E-6 upper bound 0.019/C; early starts still hot | Tan et al. (2022) | +559 s per +1.5 C Twb, Singapore recreational runners (per-degree % is Naji's own calculation) | **[VERIFY]** |
-| E-6 lower bound 0.006/C | Inoue et al. (2026) | Recreational Japanese runners, sWBGT (per-degree % is Naji's own calculation) | **[VERIFY]** |
-| EV5 elite floor 0.003/C | Mantzios et al. (2022) | About 0.2-0.3 %/C WBGT in elite / well-trained runners; sensitivity only | **[VERIFY]** |
-| W9 best start time | Vandelanotte et al. (2026) | Start time as the strongest lever on heat exposure | **[VERIFY]** |
-| W8 L4 = 28 C support | NCAA/ACSM (1975) rule, **as cited in Ely et al. (2007)** (secondary) | No races > 16 km above WBGT 28 C | **[VERIFY]** |
+| W4 cut-offs 21 / 25 / 28 / 31 C and labels | Japan Ministry of the Environment, heat-illness WBGT guide (screenshot `Screenshot 2026-11-21 150320.png`) | < 21 Almost safe, 21-25 Caution, 25-28 Warning, 28-31 Severe Warning, >= 31 Danger, and "above 28 ... endurance races should be avoided" (also supports E-7) | **[FLAG]** content matches exactly; the screenshot has no source line: record the page URL and retrieval date, and confirm the Japan Sports Association (2019) attribution before citing |
+| W4 1-5 colour format | Racinais et al. (2023) | "colour-coded 1-5 heat stress scale" (Abstract p. 8; Fig. 3 Panel F p. 10). No threshold table | **[READ]** |
+| Limitation: estimated vs measured WBGT; grid vs microclimate | Racinais et al. (2023) | WBGT components "must be physically measured" (p. 19); fields of play have microclimates that "may differ from established weather stations" (p. 9) | **[READ]** |
+| E-10: amateurs tolerate less heat | Racinais et al. (2023) | Elite competitors "may expect to tolerate ... higher levels of heat stress than amateur community-based competitors" (p. 20) | **[READ]** |
+| W3 Liljegren preferred over sWBGT | Kong & Huber (2022) | sWBGT "greatly overestimates heat stress in hot-humid areas"; "we recommend discontinuing the use of sWBGT"; "Liljegren's approach should be preferred" (Abstract). Liljegren et al. (2008) validated with RMS difference < 1 C (Introduction) — cite Liljegren only **as cited in Kong & Huber (2022)** | **[READ]** |
+| E-6 lower bound 0.006/C | Inoue et al. (2026) | 1,938 male recreational runners; sWBGT (ACSM approximation) 11.2 / 22.2 / 31.5 C (Methods p. 3-4). Model 2 (Table 3, p. 7): T22 +15.74 min, H23 +41.42 min vs T23; T23 mean 223.3 min (Table 1, p. 5). 15.74 / 11.0 C / 223.3 = **0.64%/C** (reproduces 0.006). Same table, 22.2 -> 31.5 C: (41.42 - 15.74) / 9.3 / 233.8 = **1.18%/C** | **[READ]**, own calculation stated |
+| E-6 upper bound 0.019/C | Tan et al. (2022) | 610 runners in all three Singapore marathons; +1.5 C Twb with +559 s (Abstract p. 373; Table 2 p. 381); 0400 starts in 2017-18, 1800 in 2019 (Methods p. 375) | **[FLAG]** (1) the text gives no mean finish time, so 0.019 cannot be reproduced (it implies a mean of about 5 h 27 min); (2) the 559 s compares the 0400 races with the 1800 race, so it includes a time-of-day effect, which the authors note (Abstract); (3) the paper does not call the runners "recreational" |
+| Early starts still hot | Tan et al. (2022) | Both 2017 and 2018 started at 0400, so their performance difference is attributed to environmental conditions (Discussion p. 384; Table 1 p. 381) | **[READ]** |
+| EV5 elite floor 0.003/C | Mantzios et al. (2022) | Elite races (Olympics, World Championships, Diamond League, Gold Label; Methods p. 154); 0.4% +/- 0.4% per 1 C WBGT increase across events, marathon 0.2% (Results p. 157; Abstract p. 153 gives 0.3-0.4%) | **[READ]** — 0.003 sits between the marathon (0.2%) and all-event (0.4%) values |
+| W9 best start time | Vandelanotte et al. (2026) | Better start time cut cumulative heat exposure by 26-35%, more than the route change (16.5%) (Results p. 12); WBGT from a weather model plus radiation model (Abstract) | **[READ]** — context is a 100-km hiking event in Belgium, so cite as "start time had a larger effect than route", not "strongest lever" in general |
+| W8 / E-7 28 C support | American College of Sports Medicine (1975), **as cited in Ely et al. (2007)** | Races > 16 km "should not be conducted when the WBGT exceeds 28 C" (Discussion p. 491; Ely et al. credit the guideline to the NCAA, citing ACSM 1975 as ref. 1) | **[READ]** (secondary) |
 | W2 API, variables, attribution | Open-Meteo documentation | Technical source, not academic evidence | Technical |
+
+### References for the Heat Engine (APA 7)
+
+- Ely, M. R., Cheuvront, S. N., Roberts, W. O., & Montain, S. J. (2007). Impact of weather on marathon-running performance. *Medicine & Science in Sports & Exercise, 39*(3), 487–493. https://doi.org/10.1249/mss.0b013e31802d3aba
+- Inoue, K., Yamaguchi, A., Nabekura, Y., Ishihara, T., & Fukuie, T. (2026). Temperature-driven modulation of factors influencing full-marathon time in male recreational runners. *Physiological Reports, 14*, Article e71096. https://doi.org/10.14814/phy2.71096
+- Kong, Q., & Huber, M. (2022). Explicit calculations of wet-bulb globe temperature compared with approximations and why it matters for labor productivity. *Earth's Future, 10*(3), Article e2021EF002334. https://doi.org/10.1029/2021EF002334
+- Mantzios, K., Ioannou, L. G., Panagiotaki, Z., Ziaka, S., Périard, J. D., Racinais, S., Nybo, L., & Flouris, A. D. (2022). Effects of weather parameters on endurance running performance: Discipline-specific analysis of 1258 races. *Medicine & Science in Sports & Exercise, 54*(1), 153–161.
+- Racinais, S., Hosokawa, Y., Akama, T., Bermon, S., Bigard, X., Casa, D. J., Grundstein, A., Jay, O., Massey, A., Migliorini, S., Mountjoy, M., Nikolic, N., Pitsiladis, Y. P., Schobersberger, W., Steinacker, J. M., Yamasawa, F., Zideman, D. A., Engebretsen, L., & Budgett, R. (2023). IOC consensus statement on recommendations and regulations for sport events in the heat. *British Journal of Sports Medicine, 57*, 8–25. https://doi.org/10.1136/bjsports-2022-105942
+- Tan, G. C. W., Zheng, K., Cheong, W. K., Byrne, C., Iversen, J. N., & Lee, J. K. W. (2022). Small changes in thermal conditions hinder marathon running performance in the tropics. *Temperature, 9*(4), 373–388. https://doi.org/10.1080/23328940.2022.2086777
+- Vandelanotte, K., Du Moulin, B., Puynen, S., Vergauwen, T., Top, S., & Caluwaerts, S. (2026). Too hot to race? Demonstrating heat stress modelling as an adaptation tool for endurance events. *PLOS Climate, 5*(9), Article e0001058. https://doi.org/10.1371/journal.pclm.0001058
+- Secondary only (never in the reference list): American College of Sports Medicine (1975), as cited in Ely et al. (2007); Liljegren et al. (2008), as cited in Kong & Huber (2022).
+- Pending: Japan Ministry of the Environment heat-illness WBGT guide (URL and retrieval date needed); Japan Sports Association (2019) only if the guide names it.
+- Not printed in the PDF text read, so not filled in: the Mantzios et al. (2022) DOI and the Racinais et al. (2023) issue number. Add both from the journal pages before submission.
 
 **Software (cite as software, not as evidence):** Wodzicki, K. R. *pywbgt* (Version 3.0.7) [Computer
 software], GPL-3.0, https://github.com/kwodzicki/pywbgt — implements Liljegren et al. (2008). Checked
