@@ -19,6 +19,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from components.component2 import config as c2
+from components.heat import config as _heat
 
 # ---------------------------------------------------------------------------
 # Imported from Component 2 (never duplicated)
@@ -102,6 +103,11 @@ K_GOVERNOR_GUARD = True
 # scaled. Stops the plan collapsing when a runner keeps under-delivering. Component
 # 2's own plans are not affected. OWN DESIGN (B-27). False = Component 2's governor as designed.
 INTENSITY_FIRST_GOVERNOR = True
+# Heat Engine W13 (heat-aware messages): off by default, so Component 3 output is unchanged.
+# When on, it edits only notes and user_message, never M, R, K, U or H (E-10).
+# DEFINITION (Heat Engine brief, Section 0 rule 4).
+HEAT_ENABLED = False
+HEAT_MESSAGE_MIN_LEVEL = _heat.HEAT_MSG_MIN_LEVEL  # W13 "hot" = level >= 3. FROM HEAT ENGINE
 DEADBAND = 0.10  # K1/K2 boundary on e. OWN DESIGN (B-8)
 OVERDO_STREAK_MAX = 0.20  # K3a/K3b boundary on e. OWN DESIGN (B-8)
 

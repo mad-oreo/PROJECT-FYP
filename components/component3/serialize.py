@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict
-from datetime import date
+from datetime import date, time
 from typing import Any, Optional
 
 from components.component2.models import Message
@@ -26,13 +26,30 @@ def _msgs(ms: list[Message]) -> list[dict[str, str]]:
 
 def logs_from_list(items: list[dict[str, Any]]) -> list[SessionLog]:
     return [SessionLog(date=date.fromisoformat(x["date"]), planned_session_ref=x.get("planned_session_ref"),
-                       status=x["status"], minutes=x.get("minutes"), rpe=x.get("rpe"), km=x.get("km"))
+                       status=x["status"], minutes=x.get("minutes"), rpe=x.get("rpe"), km=x.get("km"),
+                       start_time=time.fromisoformat(x["start_time"]) if x.get("start_time") else None,
+                       indoor=bool(x.get("indoor", False)), lat=x.get("lat"), lon=x.get("lon"),
+                       weather=x.get("weather"))
             for x in items]
 
 
+def _log_to_dict(x: SessionLog) -> dict[str, Any]:
+    d = {"date": x.date.isoformat(), "planned_session_ref": x.planned_session_ref, "status": x.status,
+         "minutes": _r(x.minutes, 2), "rpe": x.rpe, "km": _r(x.km, 3)}
+    # Heat Engine fields only when set, so logs without them serialize exactly as before (brief 7.1)
+    if x.start_time is not None:
+        d["start_time"] = x.start_time.isoformat(timespec="minutes")
+    if x.indoor:
+        d["indoor"] = True
+    if x.lat is not None and x.lon is not None:
+        d["lat"], d["lon"] = x.lat, x.lon
+    if x.weather is not None:
+        d["weather"] = x.weather
+    return d
+
+
 def logs_to_list(logs: list[SessionLog]) -> list[dict[str, Any]]:
-    return [{"date": x.date.isoformat(), "planned_session_ref": x.planned_session_ref, "status": x.status,
-             "minutes": _r(x.minutes, 2), "rpe": x.rpe, "km": _r(x.km, 3)} for x in logs]
+    return [_log_to_dict(x) for x in logs]
 
 
 def checkins_from_list(items: list[dict[str, Any]]) -> list[WeeklyCheckIn]:

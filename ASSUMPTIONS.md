@@ -175,3 +175,33 @@ the factor falls (fewer, longer reps become more, shorter ones after S7 halving)
 independent check found P04 week 6 at a 50% history: bisection 0.3054, but 0.3525 also
 works. (3) Very deep G2 cuts (low chronic load after missed weeks) give weeks that meet
 every rule but are odd training, e.g. a 2.2 km long run next to 3 x 1 min threshold reps.
+
+---
+
+# Heat Engine: own-design assumptions (E-n)
+
+Brief: `..\Claude outputs\heat-engine-claude-code-prompt.md` (Section 10). Prefix E- ("environment").
+Every number is in `components/heat/config.py`. **Literature status:** none of the brief's Section 11
+papers is in the corpus yet, so every literature number is tagged `LIT (UNVERIFIED: ...)` and must be
+checked against the paper before it is cited (Romaniszyn rule).
+
+| ID | Assumption | Origin | Code location |
+|---|---|---|---|
+| E-1 | **Coordinates rounded to 1 decimal (~11 km)** before storage and API calls. Roughly the weather-model grid; keeps location at area level (PDPA data minimisation). Only the city name and rounded coordinates are stored. | Brief | `location.py: round_coord, make_location`; config `COORD_DECIMALS`; `pacu/runner.py` (home fields) |
+| E-2 | **No weather -> effort guidance**, never normal pace targets ("Weather unavailable, so run by effort today"). | Brief | `advice.py: advise` (W2 branch) |
+| E-3 | **Window pace from the mean WBGT, window level from the highest hourly WBGT** (safety errs high). | Brief | `window.py: window`; `advice.py` |
+| E-4 | **Baseline = the runner's own usual conditions**: 30-day median WBGT at the usual run time at home, not the cool optimum from the literature (the entered easy pace was already run in that heat). The value for each day is the hour containing the usual run time (W5 convention). Recomputed only for a new plan version (R2 re-plan or resume). | Brief | `baseline.py`; config `BASELINE_DAYS`; `pacu/heat.py: ensure_baseline` |
+| E-5 | **No faster targets when cooler than the baseline.** | Brief | `advice.py: adjusted_pace` |
+| E-6 | **HEAT_PACE_COEF = 0.010 per C** placeholder inside the recreational range 0.006 (Inoue et al., 2026) to 0.019 (Tan et al., 2022), both per-degree values Naji's own calculation from their reported numbers (both UNVERIFIED here). Applying a Twb- or sWBGT-based slope to WBGT is own design. Final value pending EV5. | Brief | config `HEAT_PACE_COEF`, `EV5_COEFS` |
+| E-7 | **Effort mode from L4 (WBGT >= 28).** | Brief | config `EFFORT_MODE_MIN_LEVEL`; `advice.py` |
+| E-8 | **ALLOWED_RUN_HOURS 05:00-21:00** (start times on the hour, both ends included), **BEST_TIME_MIN_GAIN 1.0 C**. | Brief | config; `advice.py: best_start` |
+| E-9 | **Swaps keep the planned minutes; the Heat Engine never edits the plan.** If "rest" is chosen, Component 3 counts the session as skipped and eases next week: known limitation (no "skipped for heat" reason yet, future work). | Brief | `advice.py` (W10) |
+| E-10 | **W13 changes messages only.** M5 still blocks U1 after hot hard sessions (conservative: amateurs tolerate heat less well, Racinais et al., 2023, UNVERIFIED). | Brief | `components/component3/heat_notes.py` |
+| E-11 | **Replay only maps to days at least 7 days old** (Historical API delay), using the same month and day of the most recent such year; 29 Feb -> 28 Feb. Answer to the brief's Section 8 question, approved by Naji (21 Nov 2026). | Build + Naji | `provider.py: map_replay_date`; config `ARCHIVE_LAG_DAYS` |
+
+**Implementation notes (not design choices):** the WBGT library (pywbgt 3.0.7, Wodzicki, GPL-3.0)
+runs with its own defaults for the 10 m -> 2 m wind conversion, stability class, minimum wind speed
+(2 knots) and the urban flag (rural). Open-Meteo radiation is the mean of the preceding hour, so the
+library gets `avg = 60 min` (solar geometry centred in that hour), while W5 treats each hourly value
+as covering [hour, hour + 1). For replayed or date-mapped weather, WBGT is computed on the real
+date (sun position matching the measured radiation) and then moved to the requested date.

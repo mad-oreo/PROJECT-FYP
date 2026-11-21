@@ -171,6 +171,27 @@ al. (2007) and Boullosa et al. (2020), each cited as "as cited in Knopp et al. (
 
 Not cited: Riegel's 1977 *Runner's World* article (not located; Wikipedia is not a source).
 
+## Heat Engine sources (brief Section 11) — ALL [VERIFY]
+
+None of these is in the corpus yet. Until each is read, code comments tag them `LIT (UNVERIFIED: ...)`
+and nothing is cited in the thesis. Add the PDFs to `new articles/` and verify each against a page or table.
+
+| Use in the Heat Engine | Source (as given in the brief) | What it may support, and only this | Status |
+|---|---|---|---|
+| W4 cut-offs 21 / 25 / 28 / 31 C and labels | Japan Sports Association (2019), via the Japan Ministry of the Environment heat-illness site | The five WBGT bands | **[VERIFY]** |
+| W4 1-5 colour format; estimated vs measured WBGT; amateurs tolerate less heat (E-10) | Racinais et al. (2023), IOC consensus | Scale **format** only (no threshold table), measurement point, E-10 rationale | **[VERIFY]** |
+| W3 Liljegren preferred; sWBGT overestimates in hot-humid climates | Kong & Huber (2022), *Earth's Future* (code: QINQINKONG/PyWBGT) | Method choice. Liljegren et al. (2008) only "as cited in Kong & Huber, 2022" (**secondary**) | **[VERIFY]** |
+| E-6 upper bound 0.019/C; early starts still hot | Tan et al. (2022) | +559 s per +1.5 C Twb, Singapore recreational runners (per-degree % is Naji's own calculation) | **[VERIFY]** |
+| E-6 lower bound 0.006/C | Inoue et al. (2026) | Recreational Japanese runners, sWBGT (per-degree % is Naji's own calculation) | **[VERIFY]** |
+| EV5 elite floor 0.003/C | Mantzios et al. (2022) | About 0.2-0.3 %/C WBGT in elite / well-trained runners; sensitivity only | **[VERIFY]** |
+| W9 best start time | Vandelanotte et al. (2026) | Start time as the strongest lever on heat exposure | **[VERIFY]** |
+| W8 L4 = 28 C support | NCAA/ACSM (1975) rule, **as cited in Ely et al. (2007)** (secondary) | No races > 16 km above WBGT 28 C | **[VERIFY]** |
+| W2 API, variables, attribution | Open-Meteo documentation | Technical source, not academic evidence | Technical |
+
+**Software (cite as software, not as evidence):** Wodzicki, K. R. *pywbgt* (Version 3.0.7) [Computer
+software], GPL-3.0, https://github.com/kwodzicki/pywbgt — implements Liljegren et al. (2008). Checked
+21 Nov 2026: reproduces its own published Liljegren test values (EV2).
+
 ## References used by Component 2 (APA 7)
 
 - Campos, Y., Casado, A., Vieira, J. G., Guimarães, M., Sant'Ana, L., Leitão, L., da Silva, S. F., Silva Marques de Azevedo, P. H., Vianna, J., & Domínguez, R. (2022). Training-intensity distribution on middle- and long-distance runners: A systematic review. *International Journal of Sports Medicine, 43*(4), 305–316. https://doi.org/10.1055/a-1559-3623

@@ -6,7 +6,7 @@ dates as ``datetime.date``. Rounding happens only in serialize.py.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, time
 from typing import Any, Optional
 
 from components.component2.models import Message, PlanResult
@@ -29,6 +29,13 @@ class SessionLog:
     minutes: Optional[float] = None
     rpe: Optional[int] = None
     km: Optional[float] = None
+    # Heat Engine fields (brief 3.2), all optional so old logs load unchanged. Component 3 never
+    # reads them except in W13 (heat-aware messages, only when HEAT_ENABLED).
+    start_time: Optional[time] = None
+    indoor: bool = False  # treadmill / indoor run (W11)
+    lat: Optional[float] = None  # rounded workout location (E-1)
+    lon: Optional[float] = None
+    weather: Optional[dict[str, Any]] = None  # WeatherSnapshot as a dict (W12); see components/heat/models.py
 
 
 @dataclass

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sys
 from datetime import date, timedelta
+from datetime import time as dtime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,7 +27,9 @@ from components.component2.serialize import parse_duration  # noqa: E402
 from components.component2.zones import fmt_pace, fmt_time  # noqa: E402
 from components.component3.logs import session_ref  # noqa: E402
 from components.component3.models import DONE, SKIPPED, SessionLog  # noqa: E402
-from pacu import config  # noqa: E402
+from components.heat import config as H  # noqa: E402
+from components.heat.models import WeatherUnavailable  # noqa: E402
+from pacu import config, heat  # noqa: E402
 from pacu.handoff import (RunnerProfile, build_plan_inputs, load_model, out_of_range,  # noqa: E402
                           predict_marathon_min, predicted_times_s, typical_error_min)
 from pacu.labels import ACTION_NAMES, WEEKDAYS, rule_label  # noqa: E402
@@ -95,6 +98,7 @@ def sidebar() -> str:
         st.sidebar.caption("The clock moves one week each time you submit a week on page 4.")
     page = st.sidebar.radio("Step", PAGES, key="page")
     st.sidebar.divider()
+    st.sidebar.caption(f"{H.ATTRIBUTION} (CC BY 4.0).")
     st.sidebar.caption("Synthetic, marathon-only training data: predictions demonstrate the method, "
                        "not real-world accuracy.")
     return page
@@ -194,6 +198,9 @@ def page_setup(r: Runner) -> None:
         lr = c2.selectbox("Long-run day", ["Let PACU choose"] + list(WEEKDAYS), index=0)
         maxhr = c1.number_input("Max heart rate (optional, 0 = unknown)", 0, 230, 0)
         injured = c2.checkbox("I am injured or in pain right now")
+        city = c1.text_input("Home city (for heat advice; leave blank for none)", value=r.home_city or "Kuala Lumpur",
+                             help="Only the city name and coordinates rounded to ~11 km are stored (E-1).")
+        usual = c2.time_input("Usual run time", value=dtime.fromisoformat(r.usual_run_time or "06:30"))
         st.markdown(f"**How has your week been?** ({config.RECOVERY_SCALE})")
         q = [st.slider(text, 1, 5, config.DEFAULT_RECOVERY_ANSWER, key=f"setup_q{i}")
              for i, text in enumerate(config.RECOVERY_QUESTIONS)]
@@ -223,6 +230,15 @@ def page_setup(r: Runner) -> None:
         msgs(plan.suggestions, "info")
         return
     r.set_plan(plan)
+    if city.strip():
+        try:
+            loc = heat.set_home(r, city.strip(), usual)
+            st.info(f"Heat advice on for {loc.city} ({loc.lat}, {loc.lon}), usual run time {usual:%H:%M}.")
+        except WeatherUnavailable as e:
+            r.home_city = r.home_lat = r.home_lon = None
+            st.warning(f"Heat advice off: could not find '{city}' or reach the weather service ({e}).")
+    else:
+        r.home_city = r.home_lat = r.home_lon = None
     save(r)
     st.success(f"Plan built: {plan.N} weeks, capacity **{plan.capacity}** ({plan.c_rule}). "
                "Open **3 · Training plan**.")
@@ -339,6 +355,49 @@ def show_record(rec) -> None:
     msgs(rec.notes, "info")
 
 
+@st.cache_resource
+def heat_provider():
+    """One weather provider per server (replay mode by default; keeps an in-memory cache)."""
+    return heat.provider()
+
+
+def heat_section(r: Runner, res, w, key: str, indoor: frozenset) -> None:
+    """Heat Engine advice for this week's runs inside the 7-day window (W5, W7-W11)."""
+    st.markdown(f"#### Heat advice · {r.home_city} · usual run time {r.usual_run_time}")
+    with st.spinner("Checking the weather (the first time loads the WBGT library, about 15 s)..."):
+        before = dict(r.heat_baseline or {})
+        adv = heat.week_advice(r, res, w, heat_provider(), indoor)
+        if (r.heat_baseline or {}) != before:
+            save(r)
+    if not adv:
+        st.caption("No sessions inside the 7-day forecast window.")
+        return
+    b = (r.heat_baseline or {}).get("wbgt")
+    st.caption(f"Your baseline WBGT at {r.usual_run_time}: {b:.1f} °C (median of the 30 days before the plan, W6). "
+               "Paces slow down only when it is hotter than that (W7, E-5)." if b is not None
+               else "No baseline yet (W6), so paces are not heat-adjusted.")
+    for s in sorted(w.runs, key=lambda s: s.date):
+        ref = session_ref(w, s)
+        if ref not in adv:
+            continue
+        a = adv[ref]
+        c = st.columns([2.4, 1.5, 4.0, 1.0])
+        c[0].markdown(f"**{WEEKDAYS[s.weekday][:3]} {s.date:%d %b}** · {s.title}")
+        if a is None:
+            c[1].markdown("🏠 Treadmill")
+            c[2].caption("No heat advice indoors (W11).")
+        else:
+            colour = H.LEVEL_COLOURS.get(a.heat_level, "#9e9e9e")
+            chip = f"L{a.heat_level} {a.heat_label}" if a.heat_level else "No weather"
+            wb = f" · {a.wbgt_mean:.1f} °C" if a.wbgt_mean is not None else ""
+            c[1].markdown(f"<span style='background:{colour};color:#111;padding:2px 8px;border-radius:10px;"
+                          f"font-size:0.85em'>{chip}</span>{wb}", unsafe_allow_html=True)
+            extra = f" Weather replayed from {a.replayed_from}." if a.replayed_from else ""
+            c[2].caption(a.user_message + extra)
+        c[3].checkbox("Treadmill", key=f"tm-{key}-{ref}")
+    st.caption(f"{H.ATTRIBUTION}. Advice only: the plan itself is not changed (E-9).")
+
+
 def page_week(r: Runner) -> None:
     st.header("4 · This week")
     if not r.plan_inputs:
@@ -385,17 +444,24 @@ def page_week(r: Runner) -> None:
         st.caption(f"Demo clock: {r.today_date:%a %d %b}. Submitting this week moves the clock to "
                    f"{w.end_date + timedelta(days=1):%a %d %b}.")
     key = f"v{res.state.plan_version}-{w.label}"
+    indoor = frozenset(session_ref(w, s) for s in w.runs if st.session_state.get(f"tm-{key}-{session_ref(w, s)}"))
+    if r.heat_on:
+        heat_section(r, res, w, key, indoor)
     preset = st.selectbox("Quick fill (demo)", ("manual",) + PRESETS,
                           format_func=lambda k: "Enter it myself" if k == "manual" else PRESET_NAMES[k],
                           key=f"preset-{key}")
     frame = logs_frame(w, preset_logs(w, "as_planned" if preset == "manual" else preset))
     if preset == "manual":  # planned values pre-filled; the runner ticks what was done
         frame["Done"] = False
+    frame["Start"] = r.usual_run_time or "06:30"
+    frame["Treadmill"] = [ref in indoor for ref in frame["ref"]]
     edited = st.data_editor(
-        frame, key=f"editor-{key}-{preset}", hide_index=True, use_container_width=True,
+        frame, key=f"editor-{key}-{preset}-{hash(indoor)}", hide_index=True, use_container_width=True,
         disabled=["Day", "Session", "Planned min", "Planned km"], column_order=[
-            "Day", "Session", "Planned min", "Planned km", "Done", "Minutes", "RPE (1-10)", "km"],
-        column_config={"Minutes": st.column_config.NumberColumn(min_value=0.0, step=1.0),
+            "Day", "Session", "Planned min", "Planned km", "Done", "Minutes", "RPE (1-10)", "km"]
+        + (["Start", "Treadmill"] if r.heat_on else []),
+        column_config={"Start": st.column_config.TextColumn(help="Start time HH:MM (for the weather, W12)"),
+                       "Minutes": st.column_config.NumberColumn(min_value=0.0, step=1.0),
                        "RPE (1-10)": st.column_config.NumberColumn(min_value=1, max_value=10, step=1),
                        "km": st.column_config.NumberColumn(min_value=0.0, step=0.1)})
     with st.expander("Add an extra run that was not in the plan"):
@@ -416,12 +482,23 @@ def page_week(r: Runner) -> None:
             d = date.fromisoformat(row["ref"].split("-", 1)[1])
             if row["Done"]:
                 rpe = row["RPE (1-10)"]
+                start = None
+                if r.heat_on and str(row.get("Start") or "").strip():
+                    try:
+                        start = dtime.fromisoformat(str(row["Start"]).strip())
+                    except ValueError:
+                        st.error(f"Start time '{row['Start']}' is not HH:MM.")
+                        return
                 logs.append(SessionLog(d, row["ref"], DONE, minutes=float(row["Minutes"] or 0),
-                                       rpe=None if pd.isna(rpe) else int(rpe), km=float(row["km"] or 0)))
+                                       rpe=None if pd.isna(rpe) else int(rpe), km=float(row["km"] or 0),
+                                       start_time=start, indoor=bool(row.get("Treadmill", False))))
             else:
                 logs.append(SessionLog(d, row["ref"], SKIPPED))
         if ex_on:
             logs.append(SessionLog(ex_day, None, DONE, minutes=float(ex_min), rpe=int(ex_rpe), km=float(ex_km)))
+        if r.heat_on:
+            with st.spinner("Attaching the weather to your runs (W12)..."):
+                logs = heat.attach(r, logs, heat_provider())
         try:
             r.submit_week(res, w, logs, tuple(q), pain)
         except ValueError as e:

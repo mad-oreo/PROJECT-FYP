@@ -161,3 +161,33 @@ crisp rules C1–C4. Fuzzy smoothing of the band edges is future work only.
 ### Deferred justification
 - The specific **K gain value** and the **ACWR ceiling rationale** are justified in
   **Chapter 4**, not Chapter 3.
+
+---
+
+## Heat Engine (W rules) — `components/heat/` (D11)
+
+A separate rule-based layer that turns weather into training advice. It never edits the plan and is
+not an input to the ML model. Brief: `..\Claude outputs\heat-engine-claude-code-prompt.md`; own-design
+items E-1 to E-11 in `ASSUMPTIONS.md`; numbers in `components/heat/config.py`.
+
+- **Weather (W1-W3).** Location = log location, else home (rounded to 1 decimal, E-1). Hourly
+  temperature, humidity, dew point, 10 m wind, global radiation and pressure from Open-Meteo
+  (forecast API for real dates; Historical API for replayed demo dates; recorded fixtures for tests).
+  WBGT per hour by the Liljegren method via pywbgt 3.0.7 (never a simplified WBGT).
+- **Levels (W4).** L1 < 21, L2 21-<25, L3 25-<28, L4 28-<31, L5 >= 31 C WBGT.
+- **Session window (W5).** Time-weighted mean WBGT over the planned minutes; level from the hottest hour (E-3).
+- **Baseline (W6).** Median WBGT at home at the usual run time over the 30 days before the plan (E-4).
+- **Advice (W7-W11).** L1-L3: paces slowed by `1 + 0.010 x max(0, WBGT_mean - baseline)` (E-5, E-6).
+  L4+: effort mode (RPE range from Component 2, no pace, E-7). Best start time 05:00-21:00 if at least
+  1 C cooler (W9, E-8). L4+: safety swaps (move, treadmill, easy run of the same minutes for a HARD
+  session; at L5 rest and `HEAT_DANGER`), always keeping the planned minutes (E-9). Treadmill = no advice.
+- **Logs (W12).** Each done outdoor log gets a `WeatherSnapshot` (WBGT mean, level, temperature, RH,
+  source). Weather never changes compliance.
+- **Component 3 (W13, only when `HEAT_ENABLED`).** If N1 (easy runs too hard) fires on a run at L3+, the
+  message mentions heat; a hot M5 failure adds `HARD_RPE_HIGH_IN_HEAT`. No change to M, R, K, U or H (E-10).
+- **Modes.** `live`, `replay` (app default: demo dates outside the live window replay real weather from
+  the same month and day of the most recent past year, labelled; E-11), `fixture` (tests, evaluation).
+- **Evidence.** `scripts/heat_evaluation.py` -> `reports/heat_evaluation.md` (EV1-EV6); fixtures
+  recorded once by `scripts/record_weather_fixtures.py` (KL 92 days, Cameron Highlands 30 days).
+- **Data note.** The forecast API's stored past for KL only reached back to 7 Sep 2026 (about 75 days,
+  not the documented 92), so the fixtures come from the Historical API.

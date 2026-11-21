@@ -48,17 +48,27 @@ class Runner:
     checkins: list[dict[str, Any]] = field(default_factory=list)
     resumed_on: list[str] = field(default_factory=list)
     today: Optional[str] = None  # demo clock, ISO date
+    # Heat Engine settings (brief 3.1). PDPA data minimisation: only the city name and
+    # coordinates rounded to 1 decimal (E-1) are stored, never raw GPS.
+    home_city: Optional[str] = None
+    home_lat: Optional[float] = None
+    home_lon: Optional[float] = None
+    usual_run_time: Optional[str] = None  # "HH:MM"
+    heat_baseline: Optional[dict[str, Any]] = None  # W6: {"key": plan version/start, "wbgt": float or None}
 
     # --- persistence ------------------------------------------------------------------
 
     def to_dict(self) -> dict[str, Any]:
         return {"name": self.name, "profile": self.profile, "marathon_min": self.marathon_min,
                 "plan_inputs": self.plan_inputs, "logs": self.logs, "checkins": self.checkins,
-                "resumed_on": self.resumed_on, "today": self.today}
+                "resumed_on": self.resumed_on, "today": self.today, "home_city": self.home_city,
+                "home_lat": self.home_lat, "home_lon": self.home_lon, "usual_run_time": self.usual_run_time,
+                "heat_baseline": self.heat_baseline}
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "Runner":
-        return cls(**{k: d.get(k) for k in ("name", "profile", "marathon_min", "plan_inputs", "today")},
+        return cls(**{k: d.get(k) for k in ("name", "profile", "marathon_min", "plan_inputs", "today", "home_city",
+                                            "home_lat", "home_lon", "usual_run_time", "heat_baseline")},
                    logs=list(d.get("logs", [])), checkins=list(d.get("checkins", [])),
                    resumed_on=list(d.get("resumed_on", [])))
 
@@ -84,6 +94,7 @@ class Runner:
         self.plan_inputs = inputs_to_dict(plan.inputs)
         self.logs, self.checkins, self.resumed_on = [], [], []
         self.today = plan.weeks[0].start_date.isoformat() if plan.weeks else None
+        self.heat_baseline = None  # W6: recomputed for the new plan
 
     def original_plan(self) -> Optional[PlanResult]:
         if not self.plan_inputs:
@@ -101,8 +112,14 @@ class Runner:
         plan = self.original_plan()
         if plan is None or plan.status != "OK":
             raise ValueError("No usable plan yet.")
+        cfg = c3config.with_overrides(HEAT_ENABLED=True) if self.heat_on else c3config  # W13
         return replay(plan, logs_from_list(self.logs), checkins_from_list(self.checkins), self.today_date,
-                      [date.fromisoformat(d) for d in self.resumed_on])
+                      [date.fromisoformat(d) for d in self.resumed_on], cfg)
+
+    @property
+    def heat_on(self) -> bool:
+        """Heat Engine active for this runner: a home location is set (brief 3.1)."""
+        return self.home_lat is not None and self.home_lon is not None
 
     def submit_week(self, res: UpdateResult, week: Week, logs: list[SessionLog],
                     recovery_answers: tuple[int, int, int], pain: bool) -> UpdateResult:

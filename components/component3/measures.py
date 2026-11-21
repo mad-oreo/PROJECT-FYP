@@ -70,6 +70,25 @@ def chronic(history_loads: Sequence[float], cfg: Any) -> Optional[float]:
     return c if c > 0 else None
 
 
+def counted_logs(week: Week, logs: Sequence[SessionLog], until: Optional[date] = None) -> list:
+    """M2: the done logs of a week (planned or extra), race excluded, as (log, session or None)."""
+    wl = match_week(week, logs, until)
+    return [(log, s) for log, s in wl.done if s is None or s.slot != RACE]
+
+
+def hard_rpe_failures(counted: Sequence, cfg: Any) -> list:
+    """M5: done HARD sessions logged above their zone's RPE range (the logs that fail M5)."""
+    return [(log, s) for log, s in counted
+            if s is not None and s.slot == HARD and s.main_zone in cfg.ZONE_RPE_RANGE
+            and log.rpe > cfg.ZONE_RPE_RANGE[s.main_zone][1]]
+
+
+def easy_too_hard(counted: Sequence, cfg: Any) -> list:
+    """M6: done easy/long runs logged at RPE >= EASY_RPE_FLAG (the runs N1 counts)."""
+    return [(log, s) for log, s in counted
+            if s is not None and s.slot in (EASY, LONG) and log.rpe >= cfg.EASY_RPE_FLAG]
+
+
 def measure_week(week: Week, logs: Sequence[SessionLog], checkin: Optional[WeeklyCheckIn],
                  history_loads: Sequence[float], easy_pace_s_per_km: float, cfg: Any,
                  until: Optional[date] = None) -> WeekMeasures:
@@ -78,7 +97,7 @@ def measure_week(week: Week, logs: Sequence[SessionLog], checkin: Optional[Weekl
     ``until``: count only logs up to this day (an R2 that fires mid-week).
     """
     wl = match_week(week, logs, until)
-    counted = [(log, s) for log, s in wl.done if s is None or s.slot != RACE]  # M2: race excluded
+    counted = counted_logs(week, logs, until)  # M2: race excluded
     actual_load = sum(session_load(log) for log, _ in counted)
     actual_minutes = sum(log.minutes or 0.0 for log, _ in counted)
     actual_km = sum(log_km(log, easy_pace_s_per_km) for log, _ in counted)
@@ -87,14 +106,9 @@ def measure_week(week: Week, logs: Sequence[SessionLog], checkin: Optional[Weekl
     error = compliance - 1.0 if compliance is not None else None
 
     # M5 (B-2: a week with no planned HARD session passes)
-    hard_ok = True
-    for log, s in counted:
-        if s is not None and s.slot == HARD and s.main_zone in cfg.ZONE_RPE_RANGE:
-            if log.rpe > cfg.ZONE_RPE_RANGE[s.main_zone][1]:
-                hard_ok = False
+    hard_ok = not hard_rpe_failures(counted, cfg)
     # M6
-    easy_hard = sum(1 for log, s in counted
-                    if s is not None and s.slot in (EASY, LONG) and log.rpe >= cfg.EASY_RPE_FLAG)
+    easy_hard = len(easy_too_hard(counted, cfg))
     # M7 (B-1)
     if checkin is None:
         score, pain, missing = None, False, True

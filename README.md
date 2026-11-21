@@ -9,6 +9,7 @@ Prediction for Distance Runners Using Machine Learning.*
 | 2. Training plan engine | Staged crisp IF-THEN rule engine: inputs to a dated, periodised plan | `components/component2/` |
 | 3. Closed-loop adjustment | Weekly feedback controller: eases or progresses next week from logged training | `components/component3/` |
 
+| Heat Engine | Weather-aware training advice (WBGT, Liljegren): heat levels, heat-adjusted paces, best time to run, safety swaps; advice only | `components/heat/` |
 | Prototype app (Stage 4) | Streamlit app running all three components for one runner, with a demo clock | `app/`, `pacu/` |
 
 Project notes for contributors are in `CLAUDE.md` and `docs/`.
@@ -36,6 +37,32 @@ and why, week by week).
 - **No logic in the UI:** `pacu/handoff.py` (prediction and P-1/P-2 handoff, shared with
   `scripts/full_pipeline_demo.py`) and `pacu/runner.py` (runner state and weekly loop).
 - Out of scope (D10): watch/Strava import, accounts, deployment, retraining, notifications.
+
+## Heat Engine (`components/heat/`, D11)
+
+Weather-aware **advice** for planned outdoor sessions; it never edits the plan. Brief:
+`..\Claude outputs\heat-engine-claude-code-prompt.md`; rules W1-W13, own-design items E-1 to E-11
+in `ASSUMPTIONS.md`. WBGT uses the Liljegren method from `pywbgt` 3.0.7 (GPL-3.0; installs from a
+wheel, pulls in metpy/pint/pvlib; the first import takes about 10 s).
+
+```bash
+python -m components.heat --lat 3.1 --lon 101.7 --date 2026-11-10 --fixture tests/fixtures/weather/kuala_lumpur_92d.json --pretty
+python -m components.heat --lat 3.1 --lon 101.7 --date 2027-01-10 --mode replay --pretty   # needs the network
+python scripts/heat_evaluation.py         # EV1-EV6 from fixtures -> reports/heat_evaluation.md/.csv
+python scripts/record_weather_fixtures.py # re-records fixtures from Open-Meteo (do not re-run casually)
+```
+
+- **Modes** (`components/heat/config.py: WEATHER_MODE`): `live` (Open-Meteo forecast API for real
+  dates), `replay` (app default: demo-clock dates outside the live window use real weather from the
+  same month and day of the most recent past year, labelled "replayed weather from ..."), `fixture`
+  (recorded JSON in `tests/fixtures/weather/`; tests never touch the network).
+- **In the app:** set a home city and usual run time in *2 Plan setup*. *4 This week* then shows a heat
+  chip, adjusted or effort target, a cooler start time and safety swaps per session, plus a treadmill
+  switch; logged runs get the weather attached (W12), and Component 3's messages mention heat (W13).
+- **Component 3:** `HEAT_ENABLED` (default `False`) turns on W13, which only edits notes and messages.
+  New optional `SessionLog` fields (`start_time`, `indoor`, `lat`, `lon`, `weather`) are written only
+  when set, so old log files load and replay identically.
+- Weather data by Open-Meteo.com (CC BY 4.0).
 
 ## Component 2: rule-based training plan engine
 

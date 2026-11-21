@@ -169,3 +169,30 @@ def test_app_runs_every_page(tmp_path, monkeypatch):
     assert not at.exception
     labels = [b.label for b in at.button]
     assert "I can run again: resume today" in labels and "Submit a rest week" in labels
+
+
+# --- Heat Engine in the app (fixtures, no network) ---------------------------------------------
+
+def test_heat_glue_advice_baseline_and_attach():
+    from datetime import time, timedelta
+
+    from components.heat.provider import FixtureProvider
+    from pacu import heat
+
+    r = make_runner()  # P03 plan starts 2026-12-07
+    r.home_city, r.home_lat, r.home_lon, r.usual_run_time = "Kuala Lumpur, Malaysia", 3.1, 101.7, "06:30"
+    start = date(2026, 10, 20)
+    prov = FixtureProvider().with_date_map({start + timedelta(days=k): start + timedelta(days=k - 35)
+                                            for k in range(80)})  # plan dates -> fixture dates
+    res = r.update()
+    w = current_week(res)
+    adv = heat.week_advice(r, res, w, prov)
+    assert adv and all(a is not None and a.heat_level for a in adv.values())
+    assert r.heat_baseline["wbgt"] is not None and r.heat_baseline["key"].startswith("v1:2026-12-07")
+    ref = next(iter(adv))
+    assert heat.week_advice(r, res, w, prov, frozenset({ref}))[ref] is None  # treadmill (W11)
+    logs = heat.attach(r, preset_logs(w, "as_planned"), prov)
+    assert all(x.weather and x.weather["level"] >= 1 for x in logs)
+    res2 = r.submit_week(res, w, logs, (4, 4, 4), False)
+    assert r.heat_on and res2.records[-1].rules_fired == ["K2"]
+    assert all("weather" in x for x in r.logs)  # saved with the runner (rounded location only)

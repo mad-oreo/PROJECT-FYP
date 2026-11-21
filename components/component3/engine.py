@@ -30,6 +30,7 @@ from .models import (
     ACTIVE, CAP_LEVEL, NONE, PAUSE, PAUSED, REPLAN, SCALE, STEP_FORWARD, AdjustmentRecord, ControllerState,
     HistoryEntry, SessionLog, UpdateResult, WeeklyCheckIn,
 )
+from .heat_notes import apply_heat_messages
 from .notes import n1, n2, user_message
 from .overrides import PAIN_ADVISORY, apply_recovery, replan
 from .progression import u1_eligible
@@ -160,6 +161,7 @@ def run_weekly_update(plan: PlanResult, logs: Sequence[SessionLog], checkins: Se
         if w is None or w.end_date >= as_of:
             break
         plan, rec = _process_week(plan, w, logs, checkins, as_of, state, cfg)
+        apply_heat_messages(rec, w, logs, cfg)  # Heat Engine W13: notes/message only, off by default
         records.append(rec)
     # trailing daily R2 check: a break inside the current week
     if cfg.CONTROLLER_MODE == "adaptive" and state.status == ACTIVE:

@@ -38,6 +38,12 @@ pushed harder; runners who miss sessions get an easier next week.
    `..\Claude outputs\component3-claude-code-prompt.md` (outside this repo; its
    Section 1.1 names every rule ID).
 
+**Heat Engine** (`components/heat/`, decision D11, built Nov 2026 from the brief at
+`..\Claude outputs\heat-engine-claude-code-prompt.md`). Weather-aware training advice (W1-W13):
+Liljegren WBGT via `pywbgt`, heat levels, heat-adjusted paces, best start time, safety swaps.
+Advice only, never edits the plan; W13 in Component 3 sits behind `HEAT_ENABLED` (default off).
+Own-design items E-1 to E-11; its 8 literature sources are **not verified yet** (`LIT (UNVERIFIED: ...)`).
+
 **Stage 4 — prototype app** (`app/streamlit_app.py` on top of `pacu/`, decision D10,
 started Nov 2026). One Streamlit app runs C1 → C2 → C3 for one runner with a demo clock.
 `pacu/handoff.py` is the only C1 → C2 handoff (P-1, P-2), shared with
@@ -74,7 +80,8 @@ Full design: `docs/02-components-design.md`.
    `components/component2/config.py` is tagged `SOURCE:`, `OWN DESIGN (A-n)`,
    `SOURCE: TBC` or `DEFINITION`; in `components/component3/config.py` it is
    `LIT:` (only the brief's Section 11 sources), `OWN DESIGN (B-n)`, `DEFINITION` or
-   `FROM COMPONENT 2` (imported, never duplicated). Own-design items are listed in
+   `FROM COMPONENT 2` (imported, never duplicated); in `components/heat/config.py` it is `LIT`
+   (heat brief Section 11 only, `UNVERIFIED` until read), `OWN DESIGN (E-n)`, `DEFINITION` or `FROM COMPONENT n`. Own-design items are listed in
    `ASSUMPTIONS.md` (A-n for Component 2, P-n for the Component 1 → 2 handoff, B-n for
    Component 3) with code locations. The easing polarity and the K gain are Naji's
    contributions, never literature-derived. No number may be hard-coded outside config.
@@ -114,6 +121,8 @@ python scripts/feature_headroom.py    # C1 plateau check -> results/feature_head
 python -m components.component2 --input reports/inputs/P03.json --pretty
 python -m components.component3 --plan plan.json --logs logs.json --checkins checkins.json --as-of 2027-01-10 --pretty
 python -m streamlit run app/streamlit_app.py    # Stage 4 prototype (runner files in app_data/, git-ignored)
+python scripts/heat_evaluation.py     # Heat Engine EV1-EV6 from fixtures -> reports/heat_evaluation.*
+python -m components.heat --lat 3.1 --lon 101.7 --date 2026-11-10 --fixture tests/fixtures/weather/kuala_lumpur_92d.json --pretty
 ```
 
 The scripts write no timestamps, so re-running unchanged code reproduces `reports/`
@@ -181,7 +190,7 @@ docs/            01 overview, 02 components design, 03 decisions & scope, 04 cit
 dataset/         train.csv, test.csv, clean*.csv (git-ignored; keep the name dataset/)
 notebooks/       Component 1: 01 cleaning, 02 training, 03 extended models
 src/             pipeline.py, riegel.py; src/component_* are old June prototypes (superseded, untouched)
-components/      component2/, component3/
+components/      component2/, component3/, heat/ (Heat Engine)
 app/, pacu/      Stage 4 Streamlit prototype and its integration layer (handoff, runner state, labels)
 personas/        P01-P14 Component 2 fixtures (P11 is BELOW_ENTRY_MINIMUM, so 13 are simulated)
 tests/           pytest suite; tests/helpers.py has make_inputs() and riegel_times()
