@@ -50,3 +50,19 @@ RECOVERY_QUESTIONS = (  # DEFINITION: wording of Component 2's three questions (
     "How fresh and energetic do you feel?",
 )
 RECOVERY_SCALE = "1 = very poor, 5 = very good"  # DEFINITION: Component 2 scale 1-5
+
+# UI DEFAULT: bounds of the form fields (copied from the Streamlit prediction form, app/streamlit_app.py).
+# Wider than TRAINING_RANGE on purpose: they only stop typing errors, the model still warns outside
+# the training range. max_hr (0 = not given) is the optional Component 2 field of the plan form.
+INPUT_LIMITS = {
+    "age": (10, 99),
+    "bmi": (12.0, 45.0),
+    "weekly_km": (0.0, 250.0),
+    "runs_per_week": (1, 14),
+    "long_run_km": (0.0, 60.0),
+    "resting_hr": (30, 120),
+    "experience_months": (0, 600),
+    "max_hr": (0, 230),
+}
+RECOVERY_RANGE = (1, 5)  # DEFINITION: Component 2's recovery answer scale (see RECOVERY_SCALE)
+DEFAULT_SERVER_PORT = 8000  # UI DEFAULT: port the API server listens on

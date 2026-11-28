@@ -9,3 +9,6 @@ altair==5.0.1
 pywbgt==3.0.7
 metpy==1.6.3
 packaging==24.2
+fastapi==0.165.0
+uvicorn==0.54.0
+httpx==0.27.0
