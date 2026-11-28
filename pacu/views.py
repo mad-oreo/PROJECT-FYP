@@ -6,17 +6,23 @@ wording of the Streamlit prototype (``app/streamlit_app.py``) without the markdo
 """
 from __future__ import annotations
 
+from datetime import date, timedelta
 from typing import Any
 
 from components.component2 import config as c2config
-from components.component2.zones import fmt_time
+from components.component2.models import Message, Week
+from components.component2.serialize import week_to_dict
+from components.component2.zones import fmt_pace, fmt_time
+from components.component3.logs import session_ref
+from components.component3.models import DONE, AdjustmentRecord, UpdateResult
+from components.component3.serialize import record_to_dict
 from components.heat import config as H
 from src.pipeline import COURSE_ORDER, INJURY_ORDER
 
 from . import config
 from .handoff import PB_DISTANCE_KM, out_of_range, predicted_times_s, typical_error_min
-from .labels import WEEKDAYS
-from .runner import PRESET_NAMES, PRESETS, Runner, slug
+from .labels import ACTION_NAMES, WEEKDAYS, rule_label
+from .runner import PRESET_NAMES, PRESETS, Runner, current_week, is_paused, preset_logs, slug
 
 DIST_NAMES = {"5K": "5K", "10K": "10K", "HM": "Half marathon", "M": "Marathon"}  # DEFINITION: display names
 _ORDER = ("5K", "10K", "HM", "M")
@@ -99,4 +105,149 @@ def prediction_view(r: Runner) -> dict[str, Any]:
         "conversion_note": conversion_note,
         "out_of_range": [f"{w}. The model has not seen values like this, so treat the prediction with extra care."
                          for w in out_of_range(p)],
+    }
+
+
+# --- setup, plan, week, adjustments (Mobile phase 1, task 2) -------------------------------------
+
+# Streamlit wording (page_setup, page_week, page_adjustments) without the markdown.
+REPLACE_WARNING = ("You already have a plan with logged weeks. Building a new plan starts again from week 1 "
+                   "and clears those logs.")
+PAUSED_MESSAGE = ("Your plan is paused because you reported pain two weeks in a row (R1). "
+                  "See a health professional. When you can run without pain, resume: PACU rebuilds the plan "
+                  "from your recent training (R2).")
+FINISHED_MESSAGE = "Race week is done. Congratulations! See 5 · Adjustments for the whole story."
+PAUSED_NOTE_CODES = ("STILL_PAUSED", "REPLAN_FAILED")
+MINUTES_NOTE = ("Adherence is measured in minutes (B-12). Component 3 changes only next week, always through "
+                "Component 2, which re-checks every safety rule.")
+NO_WEEKS_NOTE = "No weeks submitted yet."
+
+
+def _msgs(ms: list[Message]) -> list[dict[str, str]]:
+    return [{"code": m.code, "message": m.message} for m in ms]
+
+
+def _next_monday(d: date) -> date:
+    return d + timedelta(days=(7 - d.weekday()) % 7 or 7)  # same as next_monday() in the Streamlit app
+
+
+def setup_view(r: Runner, today: date) -> dict[str, Any]:
+    """Pre-filled values of the plan setup form (page 2)."""
+    p = r.runner_profile
+    if r.marathon_min is None or p is None:
+        raise ValueError("Do 1 · Prediction first.")
+    hint = predicted_times_s(r.marathon_min)["M"] / c2config.DISTANCE_KM["M"] + config.EASY_PACE_HINT_OFFSET_S
+    start = _next_monday(today)
+    return {
+        "easy_pace_hint": fmt_pace(hint)[:-3],
+        "start_date": start.isoformat(),
+        "race_date": (start + timedelta(weeks=config.DEFAULT_PLAN_WEEKS, days=-1)).isoformat(),
+        "current_weekly_km": p.weekly_km,
+        "has_logs": bool(r.logs),
+        "replace_warning": REPLACE_WARNING if r.logs else None,
+    }
+
+
+def plan_view(r: Runner, res: UpdateResult) -> dict[str, Any]:
+    """Facts, km series, weeks with their sessions, and paces (page 3)."""
+    orig = r.original_plan()
+    plan, state = res.plan, res.state
+    cur = current_week(res)
+    weeks = []
+    for w in plan.weeks:
+        d = week_to_dict(w)
+        d["sessions"] = [{**sd, "ref": session_ref(w, s), "rule_labels": [rule_label(x) for x in s.rule_trace]}
+                         for sd, s in zip(d["sessions"], w.sessions)]
+        d["c3_changes"] = [t for t in w.rule_trace if t.startswith("C3:")]
+        d["is_current"] = cur is not None and w is cur
+        weeks.append(d)
+    pz = plan.context.paces
+    paces = [("Z1 recovery", pz.z1), ("Z2 easy", pz.easy), ("Z3 tempo", pz.z3_tempo),
+             ("Z4 threshold (10K pace)", pz.z4), ("Z5 intervals (5K pace)", pz.z5), ("Race pace", pz.race)]
+    return {
+        "facts": {
+            "race_name": DIST_NAMES[plan.inputs.target_distance],
+            "race_date": plan.inputs.race_date.isoformat(),
+            "weeks": plan.N + plan.hold_weeks,
+            "capacity": plan.capacity,
+            "c_rule": plan.c_rule,
+            "recovery_score": plan.recovery_score,
+            "plan_version": state.plan_version,
+            "plan_reason": state.plan_reason,
+            "status": state.status,
+        },
+        "warnings": _msgs(plan.warnings),
+        "advisories": _msgs(plan.advisories),
+        "km_series": {
+            "original": [{"start_date": w.start_date.isoformat(), "km": w.km} for w in orig.weeks],
+            "current": [{"start_date": w.start_date.isoformat(), "km": w.km} for w in plan.weeks],
+            "ran": [{"start_date": h.start_date.isoformat(), "km": h.actual_km} for h in state.history],
+        },
+        "weeks": weeks,
+        "paces": [{"label": label, "pace": fmt_pace(v)} for label, v in paces],
+    }
+
+
+def _week_card(w: Week) -> dict[str, Any]:
+    return {"label": w.label, "start_date": w.start_date.isoformat(), "end_date": w.end_date.isoformat(),
+            "phase": w.pacu_phase, "type": w.week_type, "planned_km": w.km,
+            "planned_min": sum(s.minutes for s in w.runs), "runs": len(w.runs)}
+
+
+def week_view(r: Runner, res: UpdateResult) -> dict[str, Any]:
+    """The week to log (page 4). Every key is always present; those that do not apply are None, [] or {}."""
+    out: dict[str, Any] = {"status": "active", "today": r.today_date.isoformat(), "message": None, "notes": [],
+                           "week": None, "next_today": None, "demo_clock_note": None, "new_plan_note": None,
+                           "rest_week_note": None, "sessions": [], "presets": {}}
+    w = current_week(res)
+    if is_paused(res):
+        out.update(status="paused", message=PAUSED_MESSAGE,
+                   notes=_msgs([m for m in res.notes if m.code in PAUSED_NOTE_CODES]))
+        if w is not None:
+            out["week"] = _week_card(w)
+            out["rest_week_note"] = (f"Still not running? Submit week {w.label} ({w.start_date:%d %b} - "
+                                     f"{w.end_date:%d %b}) as a rest week. Nothing is logged; the plan stays paused.")
+        return out
+    if w is None:
+        out.update(status="finished", message=FINISHED_MESSAGE)
+        return out
+    nxt = w.end_date + timedelta(days=1)
+    out.update(week=_week_card(w), next_today=nxt.isoformat())
+    if res.state.plan_version > 1 and res.state.plan_created_on == r.today_date:
+        out["new_plan_note"] = (f"New plan (version {res.state.plan_version}) from today: {res.state.plan_reason}. "
+                                "Component 2 rebuilt it from your recent weekly km.")
+    if r.today_date < w.end_date:
+        out["demo_clock_note"] = (f"Demo clock: {r.today_date:%a %d %b}. Submitting this week moves the clock to "
+                                  f"{nxt:%a %d %b}.")
+    out["sessions"] = [{"ref": session_ref(w, s), "date": s.date.isoformat(), "day": WEEKDAYS[s.weekday][:3],
+                        "title": s.title, "zone": s.main_zone, "planned_min": s.minutes, "planned_km": s.km}
+                       for s in sorted(w.runs, key=lambda s: s.date)]
+    out["presets"] = {p: [{"ref": x.planned_session_ref, "done": x.status == DONE, "minutes": x.minutes,
+                           "rpe": x.rpe, "km": x.km} for x in preset_logs(w, p)] for p in PRESETS}
+    return out
+
+
+def record_view(rec: AdjustmentRecord) -> dict[str, Any]:
+    """One processed week: Component 3 record plus the plain names the Streamlit page shows."""
+    return {**record_to_dict(rec), "action_name": ACTION_NAMES.get(rec.action, rec.action),
+            "rule_labels": [rule_label(x) for x in rec.rules_fired],
+            "message": rec.user_message or "Week recorded."}
+
+
+def adjustments_view(res: UpdateResult) -> dict[str, Any]:
+    """What Component 3 did, week by week (page 5)."""
+    per_week: dict[date, list[float]] = {}
+    for x in res.records:  # summed per week start, like the Streamlit groupby
+        pw = per_week.setdefault(x.week_start, [0.0, 0.0])
+        pw[0] += x.planned_minutes
+        pw[1] += x.actual_minutes
+    return {
+        "records": [record_view(x) for x in reversed(res.records)],
+        "minutes_series": [{"week_start": d.isoformat(), "planned": v[0], "ran": v[1]}
+                           for d, v in sorted(per_week.items())],
+        "minutes_note": MINUTES_NOTE,
+        "empty_note": None if res.records else NO_WEEKS_NOTE,
+        "replaced_versions": [{"version": v["version"], "reason": v["reason"],
+                               "superseded_on": v["superseded_on"].isoformat()} for v in res.state.plan_versions],
+        "notes": _msgs(res.notes),
     }

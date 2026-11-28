@@ -1,23 +1,42 @@
-"""JSON-ready views (Mobile phase 1): meta, runner and prediction."""
+"""JSON-ready views (Mobile phase 1): meta, runner, prediction, setup, plan, week, adjustments, log entries."""
 from __future__ import annotations
 
 import json
 from dataclasses import replace
+from datetime import date, timedelta
 
+import pytest
+
+from components.component2 import generate_plan
+from components.component2.serialize import week_to_dict
+from components.component2.zones import fmt_pace
+from components.component3.logs import session_ref
 from components.heat import config as H
 from pacu import config
+from pacu.entries import logs_from_entries
 from pacu.handoff import RunnerProfile, predicted_times_s, typical_error_min
-from pacu.runner import PRESETS, Runner
-from pacu.views import meta_view, prediction_view, runner_view
+from pacu.labels import ACTION_NAMES
+from pacu.runner import PRESETS, Runner, current_week, preset_logs
+from pacu.views import (adjustments_view, meta_view, plan_view, prediction_view, record_view, runner_view,
+                        setup_view, week_view)
+from personas.loader import all_personas
 
 PROFILE = RunnerProfile(age=35, bmi=22.5, gender="Male", weekly_km=40.0, runs_per_week=4, long_run_km=18.0,
                         resting_hr=60, experience_months=36, course="Flat", injury_history="No injury",
                         pb_minutes=250.0)
+PERSONAS = {m["id"]: i for m, i in all_personas()}
 
 
 def make_runner(profile: RunnerProfile = PROFILE, marathon_min: float = 250.0) -> Runner:
     r = Runner("A")
     r.profile, r.marathon_min = profile.to_dict(), marathon_min
+    return r
+
+
+def planned_runner(pid: str = "P03") -> Runner:
+    """A runner with a prediction and a Component 2 plan (a persona), the demo clock on its first day."""
+    r = make_runner()
+    r.set_plan(generate_plan(PERSONAS[pid]))
     return r
 
 
@@ -57,3 +76,192 @@ def test_views_handle_an_empty_runner():
     assert prediction_view(r)["available"] is False
     assert runner_view(r) == {"name": "A", "slug": "a", "today": None, "has_prediction": False,
                               "has_plan": False, "heat_on": False, "home_city": None}
+
+
+# --- setup ----------------------------------------------------------------------------------
+
+def test_setup_view_defaults():
+    r = make_runner()
+    v = setup_view(r, date(2026, 11, 29))  # a Sunday
+    assert v["start_date"] == "2026-11-30"
+    assert v["race_date"] == (date(2026, 11, 30) + timedelta(weeks=config.DEFAULT_PLAN_WEEKS, days=-1)).isoformat()
+    hint = predicted_times_s(250.0)["M"] / 42.195 + config.EASY_PACE_HINT_OFFSET_S
+    assert v["easy_pace_hint"] == fmt_pace(hint)[:-3]
+    assert v["current_weekly_km"] == PROFILE.weekly_km and v["has_logs"] is False
+    assert setup_view(r, date(2026, 11, 30))["start_date"] == "2026-12-07"  # a Monday goes to the next one
+    json.dumps(v)
+
+
+def test_setup_view_needs_a_prediction():
+    with pytest.raises(ValueError, match="Do 1 · Prediction first."):
+        setup_view(Runner("A"), date(2026, 11, 29))
+
+
+def test_setup_view_warns_when_logs_exist():
+    r = planned_runner(); res = r.update(); w = current_week(res)
+    r.submit_week(res, w, preset_logs(w, "as_planned"), (4, 4, 4), False)
+    v = setup_view(r, date(2026, 11, 29))
+    assert v["has_logs"] is True and v["replace_warning"].startswith("You already have a plan with logged weeks.")
+    assert setup_view(make_runner(), date(2026, 11, 29))["replace_warning"] is None
+
+
+# --- plan -----------------------------------------------------------------------------------
+
+def test_plan_view_matches_engine():
+    r = planned_runner(); res = r.update(); v = plan_view(r, res)
+    assert [w["km"] for w in v["weeks"]] == [week_to_dict(w)["km"] for w in res.plan.weeks]
+    assert [p["km"] for p in v["km_series"]["original"]] == [w.km for w in r.original_plan().weeks]
+    assert [p["km"] for p in v["km_series"]["current"]] == [w.km for w in res.plan.weeks]
+    assert v["km_series"]["ran"] == []
+    assert sum(w["is_current"] for w in v["weeks"]) == 1
+    f = v["facts"]
+    assert f["weeks"] == res.plan.N + res.plan.hold_weeks and f["plan_version"] == 1 and f["status"] == res.state.status == "ACTIVE"
+    assert f["capacity"] == res.plan.capacity and f["race_date"] == res.plan.inputs.race_date.isoformat()
+    assert [p["label"] for p in v["paces"]] == ["Z1 recovery", "Z2 easy", "Z3 tempo", "Z4 threshold (10K pace)",
+                                                "Z5 intervals (5K pace)", "Race pace"]
+    assert all(p["pace"].endswith("/km") for p in v["paces"])
+    first = v["weeks"][0]
+    s = first["sessions"][0]
+    assert s["ref"].startswith(f"W{first['label']}-") and isinstance(s["rule_labels"], list)
+    json.dumps(v)
+
+
+def test_plan_view_shows_what_was_run_and_c3_changes():
+    r = planned_runner(); res = r.update()
+    for _ in range(2):
+        w = current_week(res); res = r.submit_week(res, w, preset_logs(w, "skip_one"), (4, 4, 4), False)
+    v = plan_view(r, res)
+    assert [p["km"] for p in v["km_series"]["ran"]] == [h.actual_km for h in res.state.history]
+    assert any(w["c3_changes"] and all(c.startswith("C3:") for c in w["c3_changes"]) for w in v["weeks"])
+    json.dumps(v)
+
+
+# --- week -----------------------------------------------------------------------------------
+
+def test_week_view_presets_equal_preset_logs():
+    r = planned_runner(); res = r.update(); v = week_view(r, res); w = current_week(res)
+    assert v["status"] == "active" and [s["ref"] for s in v["sessions"]] == [
+        session_ref(w, s) for s in sorted(w.runs, key=lambda s: s.date)]
+    assert sum(e["minutes"] or 0 for e in v["presets"]["seventy_percent"]) == pytest.approx(
+        sum(x.minutes or 0 for x in preset_logs(w, "seventy_percent")))
+    assert set(v["presets"]) == set(PRESETS)
+    assert v["week"]["label"] == w.label and v["week"]["runs"] == len(w.runs)
+    assert v["week"]["planned_min"] == sum(s.minutes for s in w.runs)
+    assert v["next_today"] == (w.end_date + timedelta(days=1)).isoformat() and v["new_plan_note"] is None
+    json.dumps(v)
+
+
+def test_entries_round_trip_preset_and_reject_bad_refs():
+    r = planned_runner(); w = current_week(r.update())
+    entries = week_view(r, r.update())["presets"]["skip_one"]
+    assert logs_from_entries(w, entries, None, paused=False) == preset_logs(w, "skip_one")
+    with pytest.raises(ValueError, match="Missing"):
+        logs_from_entries(w, entries[1:], None, paused=False)
+    with pytest.raises(ValueError, match="duplicate"):
+        logs_from_entries(w, entries + entries[:1], None, paused=False)
+    with pytest.raises(ValueError, match="W99-2030-01-01"):
+        logs_from_entries(w, [{**entries[0], "ref": "W99-2030-01-01"}] + entries[1:], None, paused=False)
+
+
+@pytest.mark.parametrize("preset", PRESETS)
+def test_every_preset_round_trips(preset):
+    r = planned_runner(); res = r.update(); w = current_week(res)
+    entries = week_view(r, res)["presets"][preset]
+    assert logs_from_entries(w, entries, None, paused=False) == preset_logs(w, preset)
+
+
+def test_entries_extra_run_and_not_done():
+    r = planned_runner(); w = current_week(r.update())
+    entries = week_view(r, r.update())["presets"]["as_planned"]
+    skipped = [{**entries[0], "done": False}] + entries[1:]
+    extra = {"date": w.start_date.isoformat(), "minutes": 30, "rpe": 3, "km": 5}
+    logs = logs_from_entries(w, skipped, extra, paused=False)
+    assert logs[0].status == "skipped" and logs[0].minutes is None
+    assert logs[-1].planned_session_ref is None and logs[-1].status == "done" and logs[-1].date == w.start_date
+    assert (logs[-1].minutes, logs[-1].rpe, logs[-1].km) == (30.0, 3, 5.0)
+
+
+def test_entries_malformed_input_is_a_value_error():
+    r = planned_runner(); w = current_week(r.update())
+    entries = week_view(r, r.update())["presets"]["as_planned"]
+    with pytest.raises(ValueError, match="done"):
+        logs_from_entries(w, [{"ref": entries[0]["ref"]}] + entries[1:], None, paused=False)
+    with pytest.raises(ValueError):
+        logs_from_entries(w, [{**entries[0], "minutes": "abc"}] + entries[1:], None, paused=False)
+    with pytest.raises(ValueError):
+        logs_from_entries(w, entries, {"date": w.start_date.isoformat()}, paused=False)
+
+
+def test_entries_paused_week_takes_no_entries():
+    r = planned_runner(); w = current_week(r.update())
+    entries = week_view(r, r.update())["presets"]["as_planned"]
+    assert logs_from_entries(w, [], None, paused=True) == []
+    with pytest.raises(ValueError, match="paused"):
+        logs_from_entries(w, entries, None, paused=True)
+
+
+def _paused(r: Runner):
+    res = r.update()
+    for pain in (False, False, True, True):
+        w = current_week(res); res = r.submit_week(res, w, preset_logs(w, "as_planned"), (3, 3, 3), pain)
+    return res
+
+
+def test_paused_and_finished_week_views():
+    r = planned_runner(); res = _paused(r)
+    v = week_view(r, res)
+    assert v["status"] == "paused" and "R1" in v["message"]
+    assert {n["code"] for n in v["notes"]} <= {"STILL_PAUSED", "REPLAN_FAILED"}
+    w = current_week(res)
+    assert v["week"]["label"] == w.label and v["sessions"] == [] and v["presets"] == {}
+    res = r.resume_now()
+    v = week_view(r, res)
+    assert v["status"] == "active" and v["new_plan_note"].startswith("New plan (version 2) from today: ")
+    assert v["new_plan_note"].endswith("Component 2 rebuilt it from your recent weekly km.")
+    assert plan_view(r, res)["facts"]["plan_version"] == 2
+    a = adjustments_view(res)
+    assert [x["version"] for x in a["replaced_versions"]] == [1] and a["replaced_versions"][0]["superseded_on"]
+    json.dumps([v, a])
+
+
+def test_finished_week_view_and_minutes_series():
+    r = planned_runner(); res = r.update()
+    while (w := current_week(res)) is not None:
+        res = r.submit_week(res, w, preset_logs(w, "seventy_percent"), (4, 4, 4), False)
+    v = week_view(r, res)
+    assert v["status"] == "finished" and v["week"] is None
+    assert v["message"].startswith("Race week is done. Congratulations!")
+    a = adjustments_view(res)
+    assert [m["week_start"] for m in a["minutes_series"]] == sorted({x.week_start.isoformat() for x in res.records})
+    assert sum(m["ran"] for m in a["minutes_series"]) == pytest.approx(sum(x.actual_minutes for x in res.records))
+    assert sum(m["planned"] for m in a["minutes_series"]) == pytest.approx(sum(x.planned_minutes for x in res.records))
+    json.dumps([v, a])
+
+
+# --- adjustments ----------------------------------------------------------------------------
+
+def test_adjustments_view_newest_first():
+    r = planned_runner(); res = r.update()
+    for _ in range(2):
+        w = current_week(res); res = r.submit_week(res, w, preset_logs(w, "skip_one"), (4, 4, 4), False)
+    v = adjustments_view(res)
+    assert [x["week_label"] for x in v["records"]] == [x.week_label for x in reversed(res.records)]
+    assert any("K1" in x["rules_fired"] for x in v["records"])
+    json.dumps(v)
+
+
+def test_record_view_adds_names():
+    r = planned_runner(); res = r.update()
+    w = current_week(res); res = r.submit_week(res, w, preset_logs(w, "skip_one"), (4, 4, 4), False)
+    rec = res.records[0]
+    v = record_view(rec)
+    assert v["action_name"] == ACTION_NAMES[rec.action] and v["week_label"] == rec.week_label
+    assert v["rule_labels"][0].startswith(rec.rules_fired[0])
+    assert isinstance(v["notes"], list) and isinstance(v["advisories"], list)
+    assert adjustments_view(res)["records"][0] == v
+    json.dumps(v)
+
+
+def test_adjustments_view_with_no_weeks():
+    r = planned_runner(); v = adjustments_view(r.update())
+    assert v["records"] == [] and v["minutes_series"] == [] and v["empty_note"] == "No weeks submitted yet."
