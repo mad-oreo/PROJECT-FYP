@@ -310,17 +310,19 @@ def _process_week(plan: PlanResult, w: Week, logs: Sequence[SessionLog], checkin
     if m.checkin_missing:
         rec_notes.append(Message("NO_CHECKIN", "No check-in this week: recovery treated as Moderate, no pain (B-1)."))
     if pain_first:  # B-26
-        rec_notes.append(Message("BREAK_WITH_PAIN", "No run for 7 days or more and pain reported: the pain rule "
+        rec_notes.append(Message("BREAK_WITH_PAIN", f"No run for {cfg.BREAK_DAYS} days or more and pain reported: the pain rule "
                                                     "applies first (R1). If you are still not running next week, "
                                                     "the plan is rebuilt (R2)."))
     if r2_day is not None:  # race week (F1)
         rules += ["R2", "F1"]
-        rec_notes.append(Message("BREAK_BEFORE_RACE", "You had a break of 7 days or more just before the race. "
+        rec_notes.append(Message("BREAK_BEFORE_RACE", f"You had a break of {cfg.BREAK_DAYS} days or more just before the race. "
                                                       "Keep runs easy and short (R2, F1)."))
     state.consecutive_pain = state.consecutive_pain + 1 if m.pain else 0
     is_race = w.week_type == RACE_WEEK or nxt is None
     hist_plan = plan  # plan before any change (next_*_before)
     if nxt is not None and not is_race:
+        # OWN DESIGN (B-11): K changes touch next week only; later weeks are protected by this
+        # re-govern (H2), not by carrying the change forward.
         plan = regovern(plan, nxt.label, state, cfg)  # H2 (B-20), also the B-16 counterfactual
     cf_plan = plan
 

@@ -136,7 +136,7 @@ def _message(adv: HeatAdvice, session: Session) -> str:
         return f"Very hot ({lvl}). Run by effort ({rpe}), no pace target. Options: " + "; ".join(adv.swap_options) + "."
     msg = f"{lvl}. "
     if adv.pace_target_adjusted is not None and adv.pace_target_original is not None:
-        if adv.pace_target_adjusted > adv.pace_target_original + 0.5:
+        if adv.pace_target_adjusted > adv.pace_target_original + default_config.PACE_CHANGE_DISPLAY_MIN_S:
             msg += (f"Slow down to {fmt_pace(adv.pace_target_adjusted)} "
                     f"(normally {fmt_pace(adv.pace_target_original)}).")
         else:

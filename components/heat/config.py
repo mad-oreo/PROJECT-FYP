@@ -46,7 +46,7 @@ WIND_UNIT = "ms"  # DEFINITION: Open-Meteo wind_speed_unit=ms (m/s)
 TIMEZONE = "Asia/Kuala_Lumpur"  # DEFINITION (brief Section 2)
 UTC_OFFSET_H = 8.0  # DEFINITION: Malaysia, UTC+8, no daylight saving (pywbgt "gmt" argument)
 COORD_DECIMALS = 1  # W1: coordinates rounded to 1 decimal (~11 km) before storage and API calls. OWN DESIGN (E-1)
-USUAL_RUN_TIME_DEFAULT = "06:30"  # brief 3.1 default. UI DEFAULT
+USUAL_RUN_TIME_DEFAULT = "06:30"  # DEFINITION (brief 3.1 default usual run time)
 
 # --- WBGT (W3) ----------------------------------------------------------------------------
 # Liljegren method via pywbgt (Wodzicki, GPL-3.0). LIT: Kong & Huber (2022), Abstract:
@@ -88,6 +88,9 @@ EV5_COEFS = (0.003, 0.006, 0.010, 0.019)  # EV5 sensitivity set (brief Section 9
 #   0.003 elite floor, LIT: Mantzios et al. (2022), Results p. 157: elite races, 0.4% +/- 0.4% per
 #   1 C WBGT increase across events, marathon 0.2%.
 PACE_ADJUST_MAX_LEVEL = 3  # W7 applies when the window level <= L3. DEFINITION (brief W7)
+# W7 message: "Slow down to ..." only if the adjusted pace is more than this slower; paces are
+# shown to whole seconds, so a smaller change would display as no change. DEFINITION
+PACE_CHANGE_DISPLAY_MIN_S = 0.5
 EFFORT_MODE_MIN_LEVEL = 4  # W8 effort mode from L4 (WBGT >= 28). OWN DESIGN (E-7);
 #   support: W4 table ("above 28 ... endurance races should be avoided"); American College of
 #   Sports Medicine (1975) / NCAA rule, no races > 16 km above WBGT 28 C, LIT: as cited in Ely et

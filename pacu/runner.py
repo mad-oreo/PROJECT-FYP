@@ -28,6 +28,7 @@ from components.component3.replay import replay
 from components.component3.serialize import checkins_from_list, checkins_to_list, logs_from_list, logs_to_list
 from components.component3.simulation import RpeCounter
 from components.component3 import config as c3config
+from components.heat.location import round_coord
 
 from . import config
 from .handoff import RunnerProfile
@@ -36,6 +37,11 @@ PRESETS = ("as_planned", "skip_one", "seventy_percent", "skip_all")
 PRESET_NAMES = {"as_planned": "Every session as planned", "skip_one": "Skip one session (not the long run)",
                 "seventy_percent": "Every session at 70% of the minutes", "skip_all": "Skip the whole week"}
 SEVENTY = 0.7  # UI DEFAULT for the quick-fill button; mirrors Component 3's SC4_FRACTION scenario
+
+
+def _rounded(x: Optional[float]) -> Optional[float]:
+    """E-1: coordinates are saved rounded (1 decimal), whatever the caller set."""
+    return None if x is None else round_coord(x)
 
 
 @dataclass
@@ -62,7 +68,8 @@ class Runner:
         return {"name": self.name, "profile": self.profile, "marathon_min": self.marathon_min,
                 "plan_inputs": self.plan_inputs, "logs": self.logs, "checkins": self.checkins,
                 "resumed_on": self.resumed_on, "today": self.today, "home_city": self.home_city,
-                "home_lat": self.home_lat, "home_lon": self.home_lon, "usual_run_time": self.usual_run_time,
+                "home_lat": _rounded(self.home_lat), "home_lon": _rounded(self.home_lon),
+                "usual_run_time": self.usual_run_time,
                 "heat_baseline": self.heat_baseline}
 
     @classmethod

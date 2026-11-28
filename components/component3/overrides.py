@@ -37,6 +37,7 @@ def apply_recovery(plan: PlanResult, nxt: Week, rule: str, state: ControllerStat
                                                    "and its taper volume is kept (F2, B-5).")]
     if rule == "R3" and nxt.week_type == RECOVERY:  # F4
         return plan, NONE, ["F4"], [Message("ALREADY_RECOVERY", "Next week is already a recovery week (F4).")]
+    # OWN DESIGN (B-14): no hold-week fallback needed; make_recovery_week accepts hold weeks (F3)
     extra = ["F3"] if nxt.week_type == HOLD else []
     return make_recovery_week(plan, nxt.label, load_history=hist, intensity_first=cfg.INTENSITY_FIRST_GOVERNOR), RECOVERY_ACTION, extra, []
 

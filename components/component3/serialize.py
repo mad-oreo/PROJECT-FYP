@@ -9,6 +9,7 @@ from typing import Any, Optional
 from components.component2.models import Message
 from components.component2.serialize import plan_to_dict
 
+from . import config as c3config
 from .models import AdjustmentRecord, ControllerState, SessionLog, UpdateResult, WeeklyCheckIn
 
 
@@ -42,7 +43,8 @@ def _log_to_dict(x: SessionLog) -> dict[str, Any]:
     if x.indoor:
         d["indoor"] = True
     if x.lat is not None and x.lon is not None:
-        d["lat"], d["lon"] = x.lat, x.lon
+        # E-1: only rounded coordinates are ever saved, whatever the caller passed
+        d["lat"], d["lon"] = round(x.lat, c3config.COORD_DECIMALS), round(x.lon, c3config.COORD_DECIMALS)
     if x.weather is not None:
         d["weather"] = x.weather
     return d

@@ -21,9 +21,9 @@ pip install -r requirements.txt
 streamlit run app/streamlit_app.py
 ```
 
-Five steps in the sidebar: **1 Prediction** (Component 1: the model's 11 inputs ->
+Five steps in the sidebar: **1 Prediction** (Component 1: the model's 11 inputs, personal best at any distance (P-3) ->
 marathon time, Riegel times for 5K/10K/HM, typical error, out-of-range warnings) ->
-**2 Plan setup** (handoff rules P-1/P-2 -> Component 2) -> **3 Training plan** (weeks,
+**2 Plan setup** (handoff rules P-1/P-2/P-3 -> Component 2) -> **3 Training plan** (weeks,
 sessions, paces, rule traces; original vs current vs actual km) -> **4 This week** (log
 each session and do the weekly check-in -> Component 3) -> **5 Adjustments** (what changed
 and why, week by week).
@@ -43,7 +43,8 @@ and why, week by week).
 Weather-aware **advice** for planned outdoor sessions; it never edits the plan. Brief:
 `..\Claude outputs\heat-engine-claude-code-prompt.md`; rules W1-W13, own-design items E-1 to E-11
 in `ASSUMPTIONS.md`. WBGT uses the Liljegren method from `pywbgt` 3.0.7 (GPL-3.0; installs from a
-wheel, pulls in metpy/pint/pvlib; the first import takes about 10 s).
+wheel, pulls in metpy/pint/pvlib; the first import takes about 10 s). Licence note: GPL-3.0 would
+apply to any distributed copy of the app; the prototype is only run locally.
 
 ```bash
 python -m components.heat --lat 3.1 --lon 101.7 --date 2026-11-10 --fixture tests/fixtures/weather/kuala_lumpur_92d.json --pretty
@@ -170,7 +171,7 @@ only and deterministic, and every processed week produces an `AdjustmentRecord`
 listing the rule IDs that fired, in order. Every number lives in
 `components/component3/config.py`, tagged `LIT:` (brief Section 11 sources only),
 `OWN DESIGN (B-n)`, `DEFINITION` or `FROM COMPONENT 2`. Own-design choices are B-1 to
-B-25 in [ASSUMPTIONS.md](ASSUMPTIONS.md).
+B-29 in [ASSUMPTIONS.md](ASSUMPTIONS.md).
 
 ### How to run
 
@@ -222,8 +223,8 @@ it equals updating week by week. `--state` (a previous result) supplies the date
 |---|---|---|
 | M | Measures: load (min × RPE), minutes, compliance and error, hard/easy effort, recovery band, days since the last run, actual ACWR | `measures.py` |
 | R | Overrides, first match wins: R1 pain → recovery week (2 in a row → pause), R2 break ≥ 7 days → re-plan, R3 low recovery → recovery week | `overrides.py` |
-| K | Controller: K1 eases next week (f = 1 + 0.5 e), K2 deadband, K3a/K3b above plan (note only), K4 caps next level when actual ACWR > 1.5 | `controller.py` |
-| U | U1: progression one week earlier after 3 on-plan weeks with high recovery | `progression.py` |
+| K | Controller: K1 eases next week (f = 1 + 0.5 e), K2 deadband, K3a/K3b above plan (note only), K4 caps next level when actual ACWR > 1.5 and the runner ran clearly more than planned (e > +0.10, B-28) | `controller.py` |
+| U | U1: progression one week earlier after 3 on-plan weeks with high recovery, when this week and next week are normal weeks (B-29) | `progression.py` |
 | N | Notes only: easy runs too hard, consider a new prediction | `notes.py` |
 | F | Phase handling: race week never changed, taper keeps volume, hold weeks, already-recovery | `overrides.py`, `engine.py` |
 | H | History: actual loads for ACWR; re-govern every future week | `history.py` |

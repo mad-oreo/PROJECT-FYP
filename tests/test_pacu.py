@@ -12,8 +12,8 @@ from components.component3.models import DONE, PAUSED, SKIPPED, SessionLog
 from components.component3.replay import replay
 from components.component3.serialize import checkins_from_list, logs_from_list
 from pacu import config
-from pacu.handoff import (RunnerProfile, build_plan_inputs, load_model, out_of_range, predict_marathon_min,
-                          predicted_times_s, typical_error_min)
+from pacu.handoff import (RunnerProfile, build_plan_inputs, load_model, out_of_range, pb_hms,
+                          pb_minutes_from_hms, predict_marathon_min, predicted_times_s, typical_error_min)
 from pacu.runner import Runner, current_week, is_paused, preset_logs
 from personas.loader import all_personas
 from src.riegel import all_distances
@@ -54,6 +54,31 @@ def test_profile_features_and_ranges():
     assert math.isnan(low.features()["personal_best_minutes"]) and not low.has_pb
     assert [w.split(" ")[0] for w in out_of_range(low)] == ["weekly_km"]
     assert typical_error_min(True) == config.TYPICAL_ERROR_MIN["has_pb"]
+
+
+def test_p3_pb_from_shorter_race_is_marathon_equivalent():
+    five_k = replace(PROFILE, pb_minutes=25.0, pb_distance="5K")
+    assert five_k.has_pb and not five_k.marathon_finisher and PROFILE.marathon_finisher
+    assert five_k.features()["personal_best_minutes"] == pytest.approx(25.0 * (42.195 / 5.0) ** 1.06)
+    assert PROFILE.features()["personal_best_minutes"] == 250.0  # a marathon PB goes in unchanged
+    half = replace(PROFILE, pb_minutes=120.0, pb_distance="HM")
+    assert half.pb_marathon_min == pytest.approx(120.0 * 2 ** 1.06)
+    old = {k: v for k, v in PROFILE.to_dict().items() if k != "pb_distance"}  # runner saved before P-3
+    assert RunnerProfile.from_dict(old).pb_distance == "M"
+    with pytest.raises(ValueError):
+        predict_marathon_min(None, replace(PROFILE, pb_distance="15K"))
+
+
+def test_pb_hms_fields():
+    assert pb_minutes_from_hms(0, 27, 45) == pytest.approx(27.75)
+    assert pb_minutes_from_hms(4, 30, 0) == 270.0
+    for bad in ((0, 60, 0), (0, 0, 60), (-1, 0, 0)):
+        with pytest.raises(ValueError):
+            pb_minutes_from_hms(*bad)
+    for hms in ((0, 27, 45), (1, 55, 30), (4, 30, 0)):
+        assert pb_hms(pb_minutes_from_hms(*hms)) == hms
+    with pytest.raises(ValueError):  # a distance with 0:00:00 is not a personal best
+        predict_marathon_min(None, replace(PROFILE, pb_minutes=pb_minutes_from_hms(0, 0, 0), pb_distance="5K"))
 
 
 def test_prediction_with_saved_model():

@@ -10,6 +10,7 @@ from typing import Any, Optional
 
 from components.component2.models import TAPER, Message, Week
 
+from .config import FLOAT_EPS
 from .measures import WeekMeasures
 
 
@@ -58,6 +59,7 @@ def k_rules(m: WeekMeasures, this_week: Week, nxt: Week, streak: int, cfg: Any) 
     # itself prescribed was already checked by the governor, whole-number RPE noise sits in load,
     # not minutes, and the band also absorbs rounded logged minutes (a perfect week read back
     # from JSON has e of about +1e-5). So K4 fires only with K3a/K3b, never with K1 or K2.
+    # OWN DESIGN (B-23): K4 also applies when next week is a hold week; only F2 (taper) excludes it.
     if (m.actual_acwr is not None and m.actual_acwr > cfg.ACWR_CAP + eps and e > cfg.DEADBAND + eps
             and nxt.week_type != TAPER):
         d.rules.append("K4")
@@ -71,11 +73,14 @@ def k_rules(m: WeekMeasures, this_week: Week, nxt: Week, streak: int, cfg: Any) 
 
 def k_target_level(d: KDecision, nxt: Week) -> tuple[Optional[str], Optional[float]]:
     """Which change to apply: "K1" (scale), "K4" (cap) or None. If both apply, the one
-    giving the lower next-week level wins (4.3)."""
+    giving the lower next-week level wins (4.3).
+
+    Since B-28, K1 (e < -DEADBAND) and K4 (e > +DEADBAND) cannot fire in the same week, so the
+    "both apply" case is unreachable; the min() is kept as a guard in case B-28 is changed."""
     options = []
     if d.factor is not None:
         options.append(("K1", nxt.level_km * d.factor))
-    if d.cap_level_km is not None and d.cap_level_km < nxt.level_km - 1e-9:
+    if d.cap_level_km is not None and d.cap_level_km < nxt.level_km - FLOAT_EPS:
         options.append(("K4", d.cap_level_km))
     if not options:
         return None, None

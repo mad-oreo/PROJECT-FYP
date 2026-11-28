@@ -19,11 +19,12 @@ DATA_DIR = ROOT / "app_data" / "runners"
 
 # DEFINITION: min and max of each input in the cleaned training data (dataset/clean.csv,
 # 77,577 rows, notebook 01). Outside these the model extrapolates: the app warns and still
-# predicts. weekly_km 20 and long run 15 km are floors in the synthetic data.
+# predicts. weekly_km ~20 and long run 15 km are floors in the synthetic data (weekly_km min
+# 19.956, shown to 2 decimals).
 TRAINING_RANGE = {
     "age": (18, 65),
     "bmi": (18.0, 29.9),
-    "weekly_km": (20.0, 96.9),
+    "weekly_km": (19.96, 96.9),
     "runs_per_week": (3, 7),
     "long_run_distance_km": (15.0, 41.2),
     "resting_heart_rate_bpm": (45, 80),

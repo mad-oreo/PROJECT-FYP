@@ -222,12 +222,12 @@ def metrics(run: SimRun, cfg: Any = c3config) -> dict[str, Any]:
                      if s.has_note("EASY_RUN_UNDER_30_MIN"))
     paused_week = [r for r in recs if any(n.code == "PLAN_PAUSED" and "until resume" in n.message for n in r.notes)]
     u1_steps = [r for r in u1 if r.action == "STEP_FORWARD"]
-    u1_next_up = [r for r in u1_steps if (r.next_level_km_after or 0) > (r.next_level_km_before or 0) + 1e-6]
+    u1_next_up = [r for r in u1_steps if (r.next_level_km_after or 0) > (r.next_level_km_before or 0) + cfg.LOAD_TOLERANCE]
     return {
         "max_actual_acwr": max(acwr_actual) if acwr_actual else None,
         "max_planned_acwr": max(planned_acwr) if planned_acwr else None,
         "pre_gov_over_cap": sum(1 for a in pre_gov if a > cfg.ACWR_CAP + cfg.FLOAT_EPS),
-        "planned_acwr_over_cap": sum(1 for a in planned_acwr if a > cfg.ACWR_CAP + 1e-9),
+        "planned_acwr_over_cap": sum(1 for a in planned_acwr if a > cfg.ACWR_CAP + cfg.FLOAT_EPS),
         "dir_pass": d["pass"], "dir_tie": d["tie"], "dir_fail": d["fail"], "dir_excluded": d["excluded"],
         "rmse": rmse, "pdv": pdv,
         **{f"n_{k}": v for k, v in counts.items()},
@@ -237,7 +237,7 @@ def metrics(run: SimRun, cfg: Any = c3config) -> dict[str, Any]:
         "n_U1_governor_cut": sum(1 for r in u1_next_up if r.governor_fired),
         "n_R1_pain": counts["R1"] - len(paused_week),
         "max_prescribed_acwr_vs_actual": max(vs_actual) if vs_actual else None,
-        "prescribed_vs_actual_over_cap": sum(1 for a in vs_actual if a > cfg.ACWR_CAP + 1e-6),
+        "prescribed_vs_actual_over_cap": sum(1 for a in vs_actual if a > cfg.ACWR_CAP + cfg.LOAD_TOLERANCE),
         "end_km_ratio": end_ratio,
         "short_easy_runs_final_plan": short_easy,
         "n_replan": len(replans) + sum(1 for c in run.resume_notes if c == "RESUMED"),

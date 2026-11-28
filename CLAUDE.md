@@ -47,7 +47,7 @@ Own-design items E-1 to E-11; its literature sources were read 21 Nov 2026 (`doc
 
 **Stage 4 — prototype app** (`app/streamlit_app.py` on top of `pacu/`, decision D10,
 started Nov 2026). One Streamlit app runs C1 → C2 → C3 for one runner with a demo clock.
-`pacu/handoff.py` is the only C1 → C2 handoff (P-1, P-2), shared with
+`pacu/handoff.py` is the only C1 → C2 handoff (P-1, P-2, P-3), shared with
 `scripts/full_pipeline_demo.py`; `pacu/runner.py` saves only what the runner entered and
 replays Component 3 (`components/component3/replay.py`, shared with the CLI). Keep all
 logic out of the UI. Plan and scope: `docs/05-thesis-progress.md`, Stage 4.
@@ -81,7 +81,7 @@ Full design: `docs/02-components-design.md`.
    `components/component2/config.py` is tagged `SOURCE:`, `OWN DESIGN (A-n)`,
    `SOURCE: TBC` or `DEFINITION`; in `components/component3/config.py` it is
    `LIT:` (only the brief's Section 11 sources), `OWN DESIGN (B-n)`, `DEFINITION` or
-   `FROM COMPONENT 2` (imported, never duplicated); in `components/heat/config.py` it is `LIT`
+   `FROM COMPONENT 2` or `FROM HEAT ENGINE` (imported, never duplicated); in `components/heat/config.py` it is `LIT`
    (heat brief Section 11 only, location given), `OWN DESIGN (E-n)`, `DEFINITION` or `FROM COMPONENT n`. Own-design items are listed in
    `ASSUMPTIONS.md` (A-n for Component 2, P-n for the Component 1 → 2 handoff, B-n for
    Component 3) with code locations. The easing polarity and the K gain are Naji's
@@ -110,7 +110,7 @@ are standard library only. Run everything from the project root (`pytest.ini` se
 `pythonpath = .`).
 
 ```bash
-python -m pytest -q                                           # all tests (~470, about 1.5-2.5 min)
+python -m pytest -q                                           # all tests (~525, about 1.5-2.5 min)
 python -m pytest -q tests/test_c3_rules.py                    # one file
 python -m pytest -q tests/test_c3_rules.py::test_pain_before_break   # one test
 python -m pytest -q -k "k4 or u1"                             # by keyword
@@ -181,7 +181,7 @@ Essentials that span files:
 in `scripts/feature_headroom.py`), shared preprocessing in `src/pipeline.py`. Leakage
 columns (`target_finish_time_minutes`, `goal_completion_rate`, `medal_outcome`) must
 never be inputs (`docs/06-data-dictionary.md`). Select models on CV MAE only; the test
-set is scored once (notebook 02 still selects on test MAE — known issue).
+set is scored once (notebooks 02 and 03 select on CV MAE since 28 Nov 2026).
 
 ## Where things are
 
@@ -219,7 +219,7 @@ README.md        how to run each component, inputs/outputs, rule families
    tags it LIT Smyth et al. (2022) (a secondary citation of Barros/Bowen).
 2. Citation cleanup: verify Gabbett (2016) for the ACWR 1.5 figure against the primary
    paper; Connor, Beato & O'Neill (2022) is verified (team-sport context).
-3. Notebook housekeeping: notebook 02 selects on test MAE; notebook 03 still mentions
-   fuzzy logic; the notebooks say "PaceForge" instead of PACU.
+3. Thesis and citation fixes from the 27 Nov 2026 audit: listed in `docs/05-thesis-progress.md`
+   (full findings in `reports/audit/audit-2026-11-27.md`). The system findings were fixed 28 Nov 2026.
 
 Full task list and open questions: `docs/05-thesis-progress.md`.

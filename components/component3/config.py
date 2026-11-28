@@ -8,6 +8,7 @@ Each constant names its rule ID and its source:
 - ``DEFINITION``: a scale, unit or numerical tolerance, not a training rule.
 - ``FROM COMPONENT 2``: imported from components/component2/config.py, never
   duplicated. Its source tag lives there.
+- ``FROM HEAT ENGINE``: imported from components/heat/config.py the same way.
 
 To run with different values (controller modes, tuning) use :func:`with_overrides`,
 e.g. ``with_overrides(CONTROLLER_MODE="catch_up")``.
@@ -108,6 +109,7 @@ INTENSITY_FIRST_GOVERNOR = True
 # DEFINITION (Heat Engine brief, Section 0 rule 4).
 HEAT_ENABLED = False
 HEAT_MESSAGE_MIN_LEVEL = _heat.HEAT_MSG_MIN_LEVEL  # W13 "hot" = level >= 3. FROM HEAT ENGINE
+COORD_DECIMALS = _heat.COORD_DECIMALS  # SessionLog lat/lon are saved rounded (E-1). FROM HEAT ENGINE
 DEADBAND = 0.10  # K1/K2 boundary on e. OWN DESIGN (B-8)
 OVERDO_STREAK_MAX = 0.20  # K3a/K3b boundary on e. OWN DESIGN (B-8)
 

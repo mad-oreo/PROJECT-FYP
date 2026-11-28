@@ -6,6 +6,13 @@
       "runtimeExecutable": "C:\\Users\\Ahmad Naji\\anaconda3\\python.exe",
       "runtimeArgs": ["-m", "streamlit", "run", "app/streamlit_app.py", "--server.headless", "true", "--server.port", "8501", "--browser.gatherUsageStats", "false"],
       "port": 8501
+    },
+    {
+      "name": "pacu-app-8503",
+      "runtimeExecutable": "C:\\Users\\Ahmad Naji\\anaconda3\\python.exe",
+      "runtimeArgs": ["-m", "streamlit", "run", "app/streamlit_app.py", "--server.headless", "true", "--server.port", "8503", "--browser.gatherUsageStats", "false"],
+      "port": 8503,
+      "autoPort": false
     }
   ]
 }

@@ -33,5 +33,7 @@ def refresh_partial_entries(state: ControllerState, logs: Sequence[SessionLog], 
 
 def regovern(plan: PlanResult, next_label: str, state: ControllerState, cfg: Any) -> PlanResult:
     """H2 (B-20): re-govern ``next_label`` and every later week in order, with H1 actual
-    loads for completed weeks, then each re-governed week's planned load."""
+    loads for completed weeks, then each re-governed week's planned load.
+
+    OWN DESIGN (B-11): this is how later weeks stay safe after a next-week-only change."""
     return regovern_from(plan, next_label, h1_loads(state, cfg), cfg.INTENSITY_FIRST_GOVERNOR)

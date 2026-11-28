@@ -105,8 +105,10 @@ def cliff_edge(p04: PlanResult, p05: PlanResult) -> str:
         ("G2 fires (weeks)", lambda p: f"{p.summary['g2_fire_count']} ({' '.join(p.summary['g2_weeks'])})"),
         ("Max ACWR", lambda p: _f(p.summary["max_acwr"], 3)),
         ("Min weekly easy share", lambda p: _f(100 * p.summary["min_easy_share"]) + "%"),
-        ("All weeks ACWR <= 1.5", lambda p: _yn(all(w.acwr <= cfg.ACWR_CAP + 1e-9 for w in p.weeks))),
-        ("All weeks >= 70% easy", lambda p: _yn(all(w.easy_share >= cfg.MIN_EASY_SHARE - 1e-9 for w in p.weeks))),
+        (f"All weeks ACWR <= {cfg.ACWR_CAP}",
+         lambda p: _yn(all(w.acwr <= cfg.ACWR_CAP + cfg.ACWR_TOLERANCE for w in p.weeks))),
+        (f"All weeks >= {cfg.MIN_EASY_SHARE:.0%} easy",
+         lambda p: _yn(all(w.easy_share >= cfg.MIN_EASY_SHARE - cfg.FLOAT_EPS for w in p.weeks))),
         ("LONG_RUN_NOT_LONGEST weeks", lambda p: str(p.summary["long_run_not_longest_weeks"])),
     ]:
         rows.append({"": label, "P04 (19 km)": fn(p04), "P05 (21 km)": fn(p05)})
@@ -185,7 +187,8 @@ def main() -> int:
         "*reached target* compares it with the V3 peak target (0.05 km rounding tolerance). "
         "*Plan easy share (P7)* = easy km / total km over plan weeks 1..N (hold weeks excluded). "
         "*Avg build increase %* = mean change in actual km for non-recovery PACU build weeks, each against the "
-        "previous non-recovery plan week; compare with the 5-9% weekly-increase benchmark "
+        f"previous non-recovery plan week; compare with the {config.KNOPP_WEEKLY_INCREASE_PCT[0]:.0f}-"
+        f"{config.KNOPP_WEEKLY_INCREASE_PCT[1]:.0f}% weekly-increase benchmark "
         "(attributed to Knopp et al., 2024 in the brief; source row TBC), report only.",
         "",
         "## 2. Load method comparison (S6, A-17)",

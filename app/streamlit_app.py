@@ -18,9 +18,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import altair as alt  # noqa: E402
 import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 
+from app import theme  # noqa: E402
 from components.component2 import generate_plan  # noqa: E402
 from components.component2 import config as c2config  # noqa: E402
 from components.component2.serialize import parse_duration  # noqa: E402
@@ -30,14 +32,16 @@ from components.component3.models import DONE, SKIPPED, SessionLog  # noqa: E402
 from components.heat import config as H  # noqa: E402
 from components.heat.models import WeatherUnavailable  # noqa: E402
 from pacu import config, heat  # noqa: E402
-from pacu.handoff import (RunnerProfile, build_plan_inputs, load_model, out_of_range,  # noqa: E402
-                          predict_marathon_min, predicted_times_s, typical_error_min)
+from pacu.handoff import (PB_DISTANCE_KM, RunnerProfile, build_plan_inputs, load_model,  # noqa: E402
+                          out_of_range, pb_hms, pb_minutes_from_hms, predict_marathon_min,
+                          predicted_times_s, typical_error_min)
 from pacu.labels import ACTION_NAMES, WEEKDAYS, rule_label  # noqa: E402
 from pacu.runner import (PRESET_NAMES, PRESETS, Runner, current_week, is_paused, list_runners,  # noqa: E402
                          preset_logs, slug)
 from src.pipeline import COURSE_ORDER, INJURY_ORDER  # noqa: E402
 
 DIST_NAMES = {"5K": "5K", "10K": "10K", "HM": "Half marathon", "M": "Marathon"}
+RACE_WEEKDAY = "Same weekday as the race"  # long_run_weekday None -> race weekday (A-43)
 PAGES = ("1 · Prediction", "2 · Plan setup", "3 · Training plan", "4 · This week", "5 · Adjustments")
 
 st.set_page_config(page_title="PACU", page_icon="🏃", layout="wide")
@@ -65,12 +69,36 @@ def hms(minutes: float) -> str:
     return fmt_time(minutes * 60)
 
 
+# Chart series names in the fixed order of chartCategoricalColors (.streamlit/config.toml):
+# grey reference, current plan, what the runner ran. Colour follows the series, never its rank.
+SERIES = ("Original plan", "Current plan", "You ran")
+
+
+def series_chart(df: pd.DataFrame, x: str, x_title: str, y_title: str, kind: str = "line") -> alt.Chart:
+    """Long-format df with columns x, Series, value. Colours come from the theme (light or dark)."""
+    present = [s for s in SERIES if s in set(df["Series"])]
+    colour = alt.Color("Series:N", scale=alt.Scale(domain=list(SERIES)),
+                       legend=alt.Legend(title=None, orient="top", values=present))
+    tip = [alt.Tooltip(f"{x}:T", title=x_title, format="%d %b %Y"), alt.Tooltip("Series:N"),
+           alt.Tooltip("value:Q", title=y_title, format=".1f")]
+    base = alt.Chart(df).encode(x=alt.X(f"{x}:T", title=x_title, axis=alt.Axis(format="%d %b")),
+                                y=alt.Y("value:Q", title=y_title), color=colour, tooltip=tip)
+    if kind == "bar":
+        return base.mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4).encode(
+            x=alt.X(f"yearmonthdate({x}):O", title=x_title, axis=alt.Axis(format="%d %b", labelAngle=0)),
+            xOffset=alt.XOffset("Series:N", scale=alt.Scale(domain=present)))
+    dash = alt.StrokeDash("Series:N", scale=alt.Scale(domain=list(SERIES), range=[[5, 4], [1, 0], [1, 0]]),
+                          legend=None)
+    return base.mark_line(strokeWidth=2, point=alt.OverlayMarkDef(size=40, filled=True)).encode(strokeDash=dash)
+
+
 # ---------------------------------------------------------------------------------------
 # Sidebar: runner and demo clock
 # ---------------------------------------------------------------------------------------
 
 def sidebar() -> str:
     st.sidebar.title("PACU")
+    st.sidebar.html(theme.stripe())
     st.sidebar.caption("Personalized Adaptive Coach for U · FYP prototype")
     files = list_runners()
     names = [p.stem for p in files]
@@ -94,7 +122,7 @@ def sidebar() -> str:
         st.rerun()
     r = runner()
     if r and r.today:
-        st.sidebar.metric("Demo clock (today)", r.today_date.strftime("%a %d %b %Y"))
+        st.sidebar.markdown(f"Demo clock (today)  \n**{r.today_date:%a %d %b %Y}**")
         st.sidebar.caption("The clock moves one week each time you submit a week on page 4.")
     page = st.sidebar.radio("Step", PAGES, key="page")
     st.sidebar.divider()
@@ -111,7 +139,8 @@ def sidebar() -> str:
 def page_prediction(r: Runner) -> None:
     st.header("1 · Predict your race times")
     st.write("Component 1 predicts your **marathon** time from 11 inputs. Riegel's formula then converts it "
-             "to 5K, 10K and half-marathon times (P-2).")
+             "to 5K, 10K and half-marathon times (P-2). A personal best from a 5K, 10K or half marathon "
+             "is first converted to a marathon time the same way (P-3).")
     p = r.runner_profile
     with st.form("profile"):
         c1, c2, c3 = st.columns(3)
@@ -127,20 +156,25 @@ def page_prediction(r: Runner) -> None:
         course = c3.selectbox("Race course", COURSE_ORDER, index=COURSE_ORDER.index(p.course) if p else 0)
         injury = c1.selectbox("Injury history", INJURY_ORDER,
                               index=INJURY_ORDER.index(p.injury_history) if p else 0)
-        has_pb = c2.checkbox("I have finished a marathon", value=p.has_pb if p else False)
-        pb_text = c3.text_input("Marathon personal best (h:mm)",
-                                value=hms(p.pb_minutes)[:-3] if p and p.has_pb else "4:30",
-                                help="Only used if you have finished a marathon.")
+        pb_options = ["None"] + list(PB_DISTANCE_KM)
+        pb_dist = c2.selectbox("Personal best distance", pb_options,
+                               index=pb_options.index(p.pb_distance) if p and p.has_pb else 0,
+                               format_func=lambda d: d if d == "None" else DIST_NAMES[d],
+                               help="Your best race time at any of the four distances. Pick None if you "
+                                    "have not raced.")
+        ph, pm, ps = pb_hms(p.pb_minutes) if p and p.has_pb else (0, 0, 0)
+        th, tm, ts = c3.columns(3)
+        pb_h = th.number_input("PB h", 0, 9, ph, help="Personal best time: hours")
+        pb_m = tm.number_input("PB min", 0, 59, pm, help="Personal best time: minutes")
+        pb_s = ts.number_input("PB s", 0, 59, ps, help="Personal best time: seconds")
         go = st.form_submit_button("Predict my race times", type="primary")
     if go:
         try:
-            pb = None
-            if has_pb:
-                parts = [int(x) for x in pb_text.strip().split(":")]
-                pb = parts[0] * 60 + parts[1] + (parts[2] / 60 if len(parts) > 2 else 0)
+            pb = None if pb_dist == "None" else pb_minutes_from_hms(int(pb_h), int(pb_m), int(pb_s))
             prof = RunnerProfile(age=int(age), bmi=float(bmi), gender=gender, weekly_km=float(weekly),
                                  runs_per_week=int(runs), long_run_km=float(long_run), resting_hr=int(rhr),
-                                 experience_months=int(exp), course=course, injury_history=injury, pb_minutes=pb)
+                                 experience_months=int(exp), course=course, injury_history=injury, pb_minutes=pb,
+                                 pb_distance="M" if pb_dist == "None" else pb_dist)
             r.marathon_min = predict_marathon_min(model(), prof)
             r.profile = prof.to_dict()
             save(r)
@@ -153,14 +187,25 @@ def page_prediction(r: Runner) -> None:
     err = typical_error_min(p.has_pb)
     st.subheader("Your predicted times")
     times = predicted_times_s(r.marathon_min)
-    cols = st.columns(4)
-    for col, (d, t) in zip(cols, times.items()):
-        col.metric(DIST_NAMES[d], fmt_time(t))
-        col.caption(f"{fmt_pace(t / c2config.DISTANCE_KM[d])} pace")
-    st.caption(f"Typical error of the marathon prediction: ±{err:.0f} min "
-               f"({'runners with a marathon PB' if p.has_pb else 'first-time marathoners'}, mean absolute error "
-               f"on held-out test runners). The other distances use Riegel's exponent 1.06; for recreational "
-               f"runners this makes them slightly slow (conservative), see P-2.")
+    cards = {d: (DIST_NAMES[d], fmt_time(t), f"{fmt_pace(t / c2config.DISTANCE_KM[d])} pace")
+             for d, t in times.items()}
+    # The marathon is the model's own output; the other three come from it through Riegel (P-2).
+    st.html(theme.bib_card(r.name, cards["M"], [cards[d] for d in ("5K", "10K", "HM")]))
+    riegel_note = ("The other distances use Riegel's exponent 1.06; for recreational runners this makes them "
+                   "slightly slow (conservative), see P-2.")
+    if p.has_pb and not p.marathon_finisher:  # P-3: error not measured for a converted PB
+        st.caption(f"Typical error of the marathon prediction: not measured for a {DIST_NAMES[p.pb_distance]} "
+                   f"best converted to a marathon. For reference, the mean absolute error on held-out test "
+                   f"runners (synthetic data) is ±{typical_error_min(True):.0f} min with a marathon PB and "
+                   f"±{typical_error_min(False):.0f} min with no PB. {riegel_note}")
+        st.caption(f"Your {DIST_NAMES[p.pb_distance]} best of {hms(p.pb_minutes)} went into "
+                   f"the model as a {hms(p.pb_marathon_min)} marathon (Riegel 1.06, P-3). Riegel 1.06 tends to "
+                   f"make this marathon equivalent too fast for recreational runners, so your predicted times "
+                   f"may be optimistic.")
+    else:
+        st.caption(f"Typical error of the marathon prediction: ±{err:.0f} min "
+                   f"({'runners with a marathon PB' if p.has_pb else 'runners with no PB'}, mean absolute error "
+                   f"on held-out test runners, synthetic data). {riegel_note}")
     for w in out_of_range(p):
         st.warning(f"{w}. The model has not seen values like this, so treat the prediction with extra care.")
     st.info("Next: **2 · Plan setup**.")
@@ -195,7 +240,8 @@ def page_setup(r: Runner) -> None:
         start = c1.date_input("Plan start date", value=start_default)
         race = c2.date_input("Race date", value=start_default + timedelta(weeks=config.DEFAULT_PLAN_WEEKS, days=-1))
         km = c1.number_input("Current weekly running (km)", 0.0, 250.0, float(p.weekly_km), 1.0)
-        lr = c2.selectbox("Long-run day", ["Let PACU choose"] + list(WEEKDAYS), index=0)
+        lr = c2.selectbox("Long-run day", [RACE_WEEKDAY] + list(WEEKDAYS), index=0,
+                          help="Default: the long run is on the same weekday as your race (A-43).")
         maxhr = c1.number_input("Max heart rate (optional, 0 = unknown)", 0, 230, 0)
         injured = c2.checkbox("I am injured or in pain right now")
         city = c1.text_input("Home city (for heat advice; leave blank for none)", value=r.home_city or "Kuala Lumpur",
@@ -214,11 +260,11 @@ def page_setup(r: Runner) -> None:
         st.error("Tick 'replace my current plan' to build a new one.")
         return
     try:
-        inputs = build_plan_inputs(has_pb=p.has_pb, times_s=times, target_distance=dist,
+        inputs = build_plan_inputs(has_pb=p.marathon_finisher, times_s=times, target_distance=dist,
                                    easy_pace_s_per_km=parse_duration(easy), current_weekly_km=km,
                                    recovery_answers=tuple(q), injury_flag=injured, race_date=race,
                                    start_date=start,
-                                   long_run_weekday=None if lr == "Let PACU choose" else WEEKDAYS.index(lr),
+                                   long_run_weekday=None if lr == RACE_WEEKDAY else WEEKDAYS.index(lr),
                                    max_hr=int(maxhr) or None)
         plan = generate_plan(inputs)
     except ValueError as e:
@@ -250,15 +296,15 @@ def page_setup(r: Runner) -> None:
 # 3 Training plan (Component 2 output, with Component 3 changes)
 # ---------------------------------------------------------------------------------------
 
-def session_rows(week) -> pd.DataFrame:
+def session_rows(week) -> list[dict]:
     rows = []
     for s in week.sessions:
-        rows.append({"Day": f"{WEEKDAYS[s.weekday][:3]} {s.date:%d %b}", "Session": s.title,
-                     "km": round(s.km, 1), "min": round(s.minutes), "Zone": s.main_zone or "",
-                     "Target RPE": s.target_rpe,
-                     "HR": f"{s.hr_range[0] or ''}-{s.hr_range[1] or ''}" if s.hr_range else "",
-                     "Why (rules)": ", ".join(s.rule_trace)})
-    return pd.DataFrame(rows)
+        rows.append({"day": WEEKDAYS[s.weekday][:3], "date": f"{s.date:%d %b}", "title": s.title,
+                     "km": f"{s.km:.1f}", "min": f"{s.minutes:.0f}", "zone": s.main_zone,
+                     "rpe": "" if s.target_rpe is None else f"{s.target_rpe:g}",
+                     "hr": f"{s.hr_range[0] or ''}-{s.hr_range[1] or ''}" if s.hr_range else "",
+                     "rules": ", ".join(s.rule_trace)})
+    return rows
 
 
 def page_plan(r: Runner) -> None:
@@ -269,28 +315,23 @@ def page_plan(r: Runner) -> None:
     orig = r.original_plan()
     res = r.update()
     plan, state = res.plan, res.state
-    c = st.columns(5)
-    c[0].metric("Race", DIST_NAMES[plan.inputs.target_distance])
-    c[0].caption(plan.inputs.race_date.strftime("%a %d %b %Y"))
-    c[1].metric("Weeks", plan.N + plan.hold_weeks)
-    c[2].metric("Capacity", plan.capacity)
-    c[2].caption(f"rule {plan.c_rule}, recovery score {plan.recovery_score}/15")
-    c[3].metric("Plan version", state.plan_version)
-    c[3].caption(state.plan_reason)
-    c[4].metric("Status", state.status)
+    st.html(theme.fact_strip([
+        ("Race", DIST_NAMES[plan.inputs.target_distance], plan.inputs.race_date.strftime("%a %d %b %Y")),
+        ("Weeks", str(plan.N + plan.hold_weeks), ""),
+        ("Capacity", str(plan.capacity), f"rule {plan.c_rule}, recovery score {plan.recovery_score}/15"),
+        ("Plan version", str(state.plan_version), state.plan_reason or ""),
+        ("Status", str(state.status), "")]))
     msgs(plan.warnings, "warning")
     msgs(plan.advisories, "warning")
 
-    by_start: dict[date, dict] = {}
-    for w in orig.weeks:
-        by_start.setdefault(w.start_date, {})["Original plan"] = round(w.km, 1)
-    for w in plan.weeks:
-        by_start.setdefault(w.start_date, {})["Current plan"] = round(w.km, 1)
-    for h in state.history:
-        by_start.setdefault(h.start_date, {})["You ran"] = round(h.actual_km, 1)
-    chart = pd.DataFrame.from_dict(by_start, orient="index").sort_index()
-    st.subheader("Weekly km")
-    st.line_chart(chart)
+    points = ([(w.start_date, "Original plan", w.km) for w in orig.weeks]
+              + [(w.start_date, "Current plan", w.km) for w in plan.weeks]
+              + [(h.start_date, "You ran", h.actual_km) for h in state.history])
+    chart = pd.DataFrame(points, columns=["Week starting", "Series", "value"])
+    chart["Week starting"] = pd.to_datetime(chart["Week starting"])
+    st.subheader("Weekly km: plan against what you ran")
+    st.altair_chart(series_chart(chart, "Week starting", "Week starting", "km"), width="stretch")
+    st.caption("Dashed grey: the plan as first built. The table below lists the same weeks.")
 
     cur = current_week(res)
     rows = []
@@ -302,13 +343,13 @@ def page_plan(r: Runner) -> None:
                      "Component 3 changes": ", ".join(changes),
                      "Now": "◀ this week" if cur is not None and w is cur else ""})
     st.subheader("Weeks")
-    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
 
     labels = [w.label for w in plan.weeks]
     pick = st.selectbox("Show sessions for week", labels,
                         index=labels.index(cur.label) if cur is not None else 0)
     w = plan.week(pick)
-    st.dataframe(session_rows(w), hide_index=True, use_container_width=True)
+    st.html(theme.session_table(session_rows(w)))
     msgs(w.notes, "info")
     with st.expander("Paces used in this plan"):
         pz = plan.context.paces
@@ -381,20 +422,16 @@ def heat_section(r: Runner, res, w, key: str, indoor: frozenset) -> None:
         if ref not in adv:
             continue
         a = adv[ref]
-        c = st.columns([2.4, 1.5, 4.0, 1.0])
-        c[0].markdown(f"**{WEEKDAYS[s.weekday][:3]} {s.date:%d %b}** · {s.title}")
+        c = st.columns([4, 1], vertical_alignment="center")
+        day = f"{WEEKDAYS[s.weekday][:3]} {s.date:%d %b}"
         if a is None:
-            c[1].markdown("🏠 Treadmill")
-            c[2].caption("No heat advice indoors (W11).")
+            c[0].html(theme.heat_row(day, s.title, "", "Treadmill", "No heat advice indoors (W11)."))
         else:
-            colour = H.LEVEL_COLOURS.get(a.heat_level, "#9e9e9e")
-            chip = f"L{a.heat_level} {a.heat_label}" if a.heat_level else "No weather"
-            wb = f" · {a.wbgt_mean:.1f} °C" if a.wbgt_mean is not None else ""
-            c[1].markdown(f"<span style='background:{colour};color:#111;padding:2px 8px;border-radius:10px;"
-                          f"font-size:0.85em'>{chip}</span>{wb}", unsafe_allow_html=True)
+            chip = theme.heat_chip(a.heat_level, a.heat_label or "", H.LEVEL_COLOURS.get(a.heat_level, "#9e9e9e"))
+            wb = f"WBGT {a.wbgt_mean:.1f} °C" if a.wbgt_mean is not None else ""
             extra = f" Weather replayed from {a.replayed_from}." if a.replayed_from else ""
-            c[2].caption(a.user_message + extra)
-        c[3].checkbox("Treadmill", key=f"tm-{key}-{ref}")
+            c[0].html(theme.heat_row(day, s.title, chip, wb, a.user_message + extra))
+        c[1].checkbox("Treadmill", key=f"tm-{key}-{ref}")
     st.caption(f"{H.ATTRIBUTION}. Advice only: the plan itself is not changed (E-9).")
 
 
@@ -439,7 +476,11 @@ def page_week(r: Runner) -> None:
     if w is None:
         st.success("Race week is done. Congratulations! See **5 · Adjustments** for the whole story.")
         return
-    st.subheader(f"Week {w.label} · {w.start_date:%a %d %b} - {w.end_date:%a %d %b} · {w.pacu_phase}, {w.week_type}")
+    st.html(theme.week_card(f"Week {w.label}", f"{w.start_date:%a %d %b} to {w.end_date:%a %d %b}",
+                            w.pacu_phase, w.week_type,
+                            [("planned km", f"{w.km:.1f}"),
+                             ("planned min", f"{sum(s.minutes for s in w.runs):.0f}"),
+                             ("runs", str(len(w.runs)))]))
     if r.today_date < w.end_date:
         st.caption(f"Demo clock: {r.today_date:%a %d %b}. Submitting this week moves the clock to "
                    f"{w.end_date + timedelta(days=1):%a %d %b}.")
@@ -456,7 +497,7 @@ def page_week(r: Runner) -> None:
     frame["Start"] = r.usual_run_time or "06:30"
     frame["Treadmill"] = [ref in indoor for ref in frame["ref"]]
     edited = st.data_editor(
-        frame, key=f"editor-{key}-{preset}-{hash(indoor)}", hide_index=True, use_container_width=True,
+        frame, key=f"editor-{key}-{preset}-{hash(indoor)}", hide_index=True, width="stretch",
         disabled=["Day", "Session", "Planned min", "Planned km"], column_order=[
             "Day", "Session", "Planned min", "Planned km", "Done", "Minutes", "RPE (1-10)", "km"]
         + (["Start", "Treadmill"] if r.heat_on else []),
@@ -522,9 +563,12 @@ def page_adjustments(r: Runner) -> None:
     if not res.records:
         st.info("No weeks submitted yet.")
         return
-    df = pd.DataFrame([{"Week starting": pd.Timestamp(x.week_start), "Planned min": round(x.planned_minutes),
-                        "You ran (min)": round(x.actual_minutes)} for x in res.records])
-    st.bar_chart(df.groupby("Week starting").sum(), stack=False)
+    df = pd.DataFrame([(pd.Timestamp(x.week_start), s, v) for x in res.records
+                       for s, v in (("Current plan", x.planned_minutes), ("You ran", x.actual_minutes))],
+                      columns=["Week starting", "Series", "value"])
+    df = df.groupby(["Week starting", "Series"], as_index=False)["value"].sum()
+    st.subheader("Minutes per week: planned against what you ran")
+    st.altair_chart(series_chart(df, "Week starting", "Week starting", "minutes", kind="bar"), width="stretch")
     st.caption("Adherence is measured in minutes (B-12). Component 3 changes only next week, always through "
                "Component 2, which re-checks every safety rule.")
     msgs(res.notes, "info")  # plan-level events: resumes, re-plans, logs outside the plan
@@ -537,6 +581,7 @@ def page_adjustments(r: Runner) -> None:
 
 
 def main() -> None:
+    st.html(theme.css())
     page = sidebar()
     r = runner()
     if r is None:

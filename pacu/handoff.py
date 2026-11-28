@@ -5,7 +5,10 @@ hand over the same way:
 - P-2: the predicted marathon time is converted to 5K/10K/HM with Riegel's power law,
   exponent 1.06 (``src/riegel.py``);
 - P-1: a runner with a marathon personal best skips Component 2's entry minimum
-  (the plan then carries a BELOW_ENTRY_MINIMUM warning); first-timers keep the check.
+  (the plan then carries a BELOW_ENTRY_MINIMUM warning); first-timers keep the check;
+- P-3: a personal best from a 5K, 10K or half marathon is converted to a marathon
+  equivalent with the same Riegel 1.06 before it goes into the model (the model was trained
+  on marathon personal bests only). It does not count as a marathon finish for P-1.
 """
 from __future__ import annotations
 
@@ -17,11 +20,12 @@ from typing import Any, Optional
 
 from components.component2 import PlanInputs
 from src.pipeline import COURSE_ORDER, INJURY_ORDER, feature_list
-from src.riegel import all_distances
+from src.riegel import DISTANCES_KM, all_distances, riegel
 
 from . import config
 
 RIEGEL_KEY = {"5K": "5K", "10K": "10K", "21K": "HM", "42K": "M"}  # src/riegel.py names -> Component 2 names
+PB_DISTANCE_KM = {RIEGEL_KEY[k]: km for k, km in DISTANCES_KM.items()}  # "5K", "10K", "HM", "M"
 
 
 @dataclass
@@ -38,11 +42,24 @@ class RunnerProfile:
     experience_months: int
     course: str
     injury_history: str
-    pb_minutes: Optional[float] = None  # marathon personal best; None = first-timer
+    pb_minutes: Optional[float] = None  # personal best at pb_distance (minutes); None = no PB
+    pb_distance: str = "M"  # "5K", "10K", "HM" or "M"; older saved runners have no field = marathon
 
     @property
     def has_pb(self) -> bool:
         return self.pb_minutes is not None and not (isinstance(self.pb_minutes, float) and math.isnan(self.pb_minutes))
+
+    @property
+    def marathon_finisher(self) -> bool:
+        """P-1 applies only to a marathon personal best (P-3)."""
+        return self.has_pb and self.pb_distance == "M"
+
+    @property
+    def pb_marathon_min(self) -> Optional[float]:
+        """P-3: the model input, the personal best as a marathon time (Riegel 1.06)."""
+        if not self.has_pb:
+            return None
+        return riegel(self.pb_minutes, PB_DISTANCE_KM[self.pb_distance], PB_DISTANCE_KM["M"])
 
     def features(self) -> dict[str, Any]:
         """One model row, keyed by the training column names."""
@@ -50,7 +67,7 @@ class RunnerProfile:
             "age": self.age, "bmi": self.bmi, "weekly_km": self.weekly_km, "runs_per_week": self.runs_per_week,
             "long_run_distance_km": self.long_run_km, "resting_heart_rate_bpm": self.resting_hr,
             "running_experience_months": self.experience_months,
-            "personal_best_minutes": self.pb_minutes if self.has_pb else float("nan"),
+            "personal_best_minutes": self.pb_marathon_min if self.has_pb else float("nan"),
             "gender": self.gender, "course_difficulty": self.course, "injury_severity": self.injury_history,
         }
         return {c: row[c] for c in feature_list()}
@@ -74,8 +91,24 @@ def validate_profile(p: RunnerProfile) -> None:
     for name in ("age", "bmi", "weekly_km", "runs_per_week", "long_run_km", "resting_hr", "experience_months"):
         if not getattr(p, name) > 0:
             raise ValueError(f"{name} must be > 0")
+    if p.pb_distance not in PB_DISTANCE_KM:
+        raise ValueError(f"personal best distance must be one of {tuple(PB_DISTANCE_KM)}")
     if p.has_pb and not p.pb_minutes > 0:
         raise ValueError("personal best must be > 0 minutes")
+
+
+def pb_minutes_from_hms(hours: int, minutes: int, seconds: int) -> float:
+    """Personal best in minutes from separate hour, minute and second fields. Raises ValueError."""
+    if min(hours, minutes, seconds) < 0 or minutes >= 60 or seconds >= 60:
+        raise ValueError("personal best: minutes and seconds must be 0-59, hours 0 or more")
+    return hours * 60 + minutes + seconds / 60
+
+
+def pb_hms(minutes: float) -> tuple[int, int, int]:
+    """The inverse of pb_minutes_from_hms (rounded to the second)."""
+    h, rem = divmod(int(round(minutes * 60)), 3600)
+    m, s = divmod(rem, 60)
+    return h, m, s
 
 
 def out_of_range(p: RunnerProfile) -> list[str]:
@@ -118,8 +151,8 @@ def build_plan_inputs(*, has_pb: bool, times_s: dict[str, float], target_distanc
                       recovery_answers: tuple[int, int, int], injury_flag: bool, race_date: date,
                       start_date: date, long_run_weekday: Optional[int] = None,
                       max_hr: Optional[int] = None) -> PlanInputs:
-    """Component 2 inputs from a Component 1 prediction. P-1: marathon finishers (has_pb)
-    skip the entry minimum."""
+    """Component 2 inputs from a Component 1 prediction. P-1: marathon finishers (has_pb =
+    a marathon personal best, ``RunnerProfile.marathon_finisher``) skip the entry minimum."""
     return PlanInputs(target_distance=target_distance, predicted_times_s=dict(times_s),
                       easy_pace_s_per_km=float(easy_pace_s_per_km), current_weekly_km=float(current_weekly_km),
                       recovery_answers=tuple(int(a) for a in recovery_answers), injury_flag=bool(injury_flag),

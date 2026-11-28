@@ -26,6 +26,8 @@ from typing import Any
 DISTANCES = ("5K", "10K", "HM", "M")
 # Standard race distances in km. DEFINITION
 DISTANCE_KM = {"5K": 5.0, "10K": 10.0, "HM": 21.0975, "M": 42.195}
+# Short track (5K/10K) and long track (HM/M) share the engine but differ in sessions and
+# intensity direction. OWN DESIGN (A-46, decision D10)
 TRACK_OF = {"5K": "short", "10K": "short", "HM": "long", "M": "long"}
 CAPACITIES = ("Conservative", "Standard", "Progressive")
 
@@ -131,6 +133,8 @@ EASY_SHARE_TARGET = {"I": 0.90, "II": 0.80, "III": 0.75, "IV": 0.80}
 # low intensity = RPE 1-4, p. 306 [log 14, 15].
 MIN_EASY_SHARE = 0.70
 # P7: plan-wide easy share about 80% (report only). SOURCE: Knopp et al. (2024), Key points p. 1 (78.8%) [log 6].
+# Documentation constant: quoted in docs and the thesis, no code reads it (P7 is reported as
+# the measured share, not compared with this value).
 PLAN_EASY_SHARE_BENCHMARK = 0.80
 
 # ---------------------------------------------------------------------------
@@ -275,6 +279,8 @@ ST_RACE_WEEK_REP_FRACTION = 0.5
 # none in the 3 days before. OWN DESIGN (A-7)
 RACE_WEEK_HARD_DAYS_BEFORE = (4, 5, 6)
 RACE_WEEK_HARD_PREFERRED_DAYS_BEFORE = 5
+# Check-only constant: enforced implicitly because every RACE_WEEK_HARD_DAYS_BEFORE value is
+# above it; tests/test_personas.py asserts it on every persona plan.
 RACE_WEEK_NO_HARD_WITHIN_DAYS = 3
 
 # ---------------------------------------------------------------------------

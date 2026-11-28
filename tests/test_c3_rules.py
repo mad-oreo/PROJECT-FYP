@@ -481,3 +481,36 @@ def test_validation():
     early = SessionLog(w.start_date - timedelta(days=3), None, DONE, minutes=30, rpe=3)
     res = run(PLAN, [early] + perfect(w), [ci(w)], w.end_date + timedelta(days=1))
     assert [n.code for n in res.notes] == ["LOG_OUTSIDE_PLAN"]
+
+
+
+# --- audit 2026-11-27 additions (SPEC-10): F3 and B-23 on P09's hold weeks ------------------------
+
+def _p09():
+    from personas.loader import all_personas
+    return generate_plan(next(i for m, i in all_personas() if m["id"] == "P09"))  # 6 hold weeks in front
+
+
+P09 = _p09()
+
+
+def _p09_week1(answers=(4, 4, 4), frac=1.0, rpe=None):
+    w = P09.weeks[0]
+    assert w.week_type == HOLD and P09.weeks[1].week_type == HOLD
+    logs = perfect(w, frac=frac, rpe=rpe)
+    res = run(P09, logs, [ci(w, answers)], w.end_date + timedelta(days=1))
+    return res.records[-1]
+
+
+def test_f3_recovery_on_a_hold_week():
+    """F3 / B-14: R3 (low recovery) when next week is a hold week -> make_recovery_week, F3 traced."""
+    r = _p09_week1(answers=(1, 1, 1))
+    assert r.rules_fired[:2] == ["R3", "F3"] and r.action == "RECOVERY"
+    assert r.next_level_km_after == pytest.approx(r.next_level_km_before * C.RECOVERY_WEEK_FRACTION)
+
+
+def test_b23_k4_applies_when_next_week_is_hold():
+    """B-23: a runner-caused ACWR spike caps next week even when next week is a hold week."""
+    r = _p09_week1(frac=2.0, rpe=7)
+    assert "K4" in r.rules_fired and r.error > C.DEADBAND and r.actual_acwr > C.ACWR_CAP
+    assert r.next_level_km_after <= r.planned_level_km + C.FLOAT_EPS

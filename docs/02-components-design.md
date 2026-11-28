@@ -20,8 +20,10 @@ distances (5K, 10K, 21.1K, 42.2K).
   `medal_outcome`. See `docs/06-data-dictionary.md`.
 - **Redundancy:** `weekly_mileage_km` and `weekly_mileage_miles` are the same
   quantity — keep one.
-- **Strong legitimate predictors:** `personal_best_minutes`, `vo2_max`,
-  `weekly_mileage_km`, `long_run_distance_km`, experience.
+- **Strong legitimate predictors:** `personal_best_minutes`, `weekly_mileage_km`,
+  `long_run_distance_km`, experience. `vo2_max` is in the data but adds almost nothing
+  once these are known (CV MAE 11.13 → 11.12, `results/feature_headroom.md`), and a runner
+  cannot self-report it, so it is not a model input.
 
 **Cross-distance conversion — decided 21 Nov 2026 (D7).** The dataset is
 marathon-only, so a marathon prediction is converted to the other distances with
@@ -32,15 +34,21 @@ for recreational marathons. Dash (2024) was the other candidate but needs each
 runner's full running log, which PACU does not have. Details: `docs/03` D7,
 `ASSUMPTIONS.md` P-2.
 
+**Personal best from any distance (P-3, 25 Nov 2026).** In the app the personal best can
+be a 5K, 10K, half-marathon or marathon time. A non-marathon time is converted to a
+marathon equivalent with the same Riegel 1.06 before it goes into the model, because the
+model was trained on marathon personal bests only. This is the direction Vickers &
+Vertosick (2016) found too fast, so such predictions lean optimistic; it does not count as
+a marathon finish for P-1. Details: `ASSUMPTIONS.md` P-3.
+
 **Honesty note:** because data is synthetic and marathon-only, frame this component
 as a **methodological pipeline demonstration**, not a real-world accuracy claim.
 
-### [OPEN] Inference-time feature gap
-The model trains on a rich 41-column feature set, but a real user can only enter a
-handful of markers (e.g. easy pace, HR). Decide explicitly how the deployed
-predictor handles the features a user won't supply — a reduced-feature model,
-sensible defaults/imputation, or a documented "demo uses full features" caveat.
-This gap should be named in the thesis, not hidden.
+### [RESOLVED] Inference-time feature gap
+Resolved by training the model on only the 11 inputs a runner can type in (10 required
+plus an optional personal best; `src/pipeline.py`). The 21 extra dataset columns,
+VO2max included, improve CV MAE by at most 0.15 min (`results/feature_headroom.md`), so
+nothing measurable is lost. Easy pace is not a model input; it goes to Component 2.
 
 ---
 

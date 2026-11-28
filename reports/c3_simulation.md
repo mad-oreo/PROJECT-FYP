@@ -145,7 +145,7 @@ SC8 (all seeds): 0 re-plans in total (seed-0 rows are listed above).
 | P13 | 0 | 1.500 |
 | P14 | 0 | 1.405 |
 
-B-15 whole-number RPE makes single weeks wobble by about ±5% against planned load, so a week the governor planned at exactly ACWR 1.5 can log slightly above it, and K4 fires (decision for Naji: a K4 margin).
+B-15 whole-number RPE makes single weeks wobble against planned load: observed weekly actual / planned load 0.944 to 1.043, whole plan 0.992 to 1.017 (all personas). So a week the governor planned at exactly ACWR 1.5 can log slightly above it. K4 does not fire: since B-28 it needs the runner to run clearly more minutes than planned (e > +0.10), and whole-number RPE changes load, not minutes.
 
 ## Plan collapse (seed 0, all modes)
 

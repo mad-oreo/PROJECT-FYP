@@ -384,11 +384,11 @@ def enforce_p6(week: Week, target_km: float, cfg: Any) -> None:
             size_main_set(ms, cfg)
             rebuild_hard_segments(s, ctx)
             s.add_trace("P6")
-            s.add_note("P6_REPS_REDUCED", "Reps reduced so the week stays at least 70% easy (P6).")
+            s.add_note("P6_REPS_REDUCED", f"Reps reduced so the week stays at least {cfg.MIN_EASY_SHARE:.0%} easy (P6).")
         elif week.hard_sessions:
             s = max(week.hard_sessions, key=lambda x: x.date)
             convert_to_easy(s, ctx, strides=0, code="P6_HARD_TO_EASY",
-                            message="Hard session made easy so the week stays at least 70% easy (P6).",
+                            message=f"Hard session made easy so the week stays at least {cfg.MIN_EASY_SHARE:.0%} easy (P6).",
                             rules=("P6",))
         else:
             break
@@ -525,7 +525,8 @@ def build_week(spec: WeekSpec, ctx: PlanContext, history: Sequence[Week], all_sp
                                   (race_day - d).days))
         keep = cands[:n_hard]
         if n_hard and not keep:
-            week.add_note("RACE_WEEK_NO_HARD_SLOT", "No HARD slot falls 4-6 days before the race, "
+            week.add_note("RACE_WEEK_NO_HARD_SLOT", f"No HARD slot falls {min(cfg.RACE_WEEK_HARD_DAYS_BEFORE)}-"
+                                                    f"{max(cfg.RACE_WEEK_HARD_DAYS_BEFORE)} days before the race, "
                                                     "so race week has no hard session (A-7).")
     else:
         keep = hard_days[:n_hard]  # S1: keep the earliest slots after the long run

@@ -265,3 +265,69 @@ def test_advice_is_deterministic(plan):
     a = advise(s2, "ref", ser, 24.0, KL, time(6, 30)).to_dict()
     b = advise(s2, "ref", ser, 24.0, KL, time(6, 30)).to_dict()
     assert json.dumps(a, sort_keys=True, default=str) == json.dumps(b, sort_keys=True, default=str)
+
+
+# --- audit 2026-11-27 additions (SPEC-02, SPEC-06, SPEC-10) --------------------------------------
+
+def test_e1_saved_state_has_only_rounded_coordinates(tmp_path):
+    """Heat brief 12, W1 / E-1: no raw coordinates in saved runner state or saved logs."""
+    from pacu.runner import Runner
+
+    r = Runner(name="Raw Coords", home_city="Kuala Lumpur, Malaysia", home_lat=3.14159, home_lon=101.71234)
+    log = SessionLog(date(2026, 11, 10), None, DONE, minutes=40.0, rpe=3, km=6.0, lat=4.47123, lon=101.38019)
+    r.logs = logs_to_list([log])
+    path = r.save(tmp_path)
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert (saved["home_lat"], saved["home_lon"]) == (3.1, 101.7)
+    assert (saved["logs"][0]["lat"], saved["logs"][0]["lon"]) == (4.5, 101.4)
+    back = Runner.load(path)
+    assert (back.home_lat, back.home_lon) == (3.1, 101.7)
+
+
+def test_w13_hot_hard_session_gets_note(plan):
+    """W13, M5 path: a hard session above its RPE range in the heat adds HARD_RPE_HIGH_IN_HEAT
+    (heat on only), and nothing else in the record changes (E-10)."""
+    logs, cis, current = [], [], plan
+    for k in range(len(plan.weeks)):
+        w = current.weeks[k]  # log each week as Component 3 currently prescribes it
+        hard_week = bool(w.hard_sessions)
+        for s in sorted(w.runs, key=lambda s: s.date):
+            hot_hard = hard_week and s.slot == HARD
+            rpe = (min(c3config.RPE_MAX, c3config.ZONE_RPE_RANGE[s.main_zone][1] + 1) if hot_hard
+                   else int(c3config.ZONE_LOAD_RPE[s.main_zone]))
+            logs.append(SessionLog(s.date, session_ref(w, s), DONE, minutes=s.minutes, rpe=rpe, km=s.km,
+                                   weather={"level": 4, "wbgt_mean": 29.0} if hot_hard else None))
+        cis.append(WeeklyCheckIn(w.label, (4, 4, 4)))
+        as_of = w.end_date + timedelta(days=1)
+        if hard_week:
+            break
+        current = replay(plan, logs, cis, as_of).plan
+    off = replay(plan, logs, cis, as_of).records[-1]
+    on = replay(plan, logs, cis, as_of, cfg=c3config.with_overrides(HEAT_ENABLED=True)).records[-1]
+    assert not off.hard_rpe_on_target  # M5 failed
+    assert any(n.code == "HARD_RPE_HIGH_IN_HEAT" for n in on.notes)
+    assert not any(n.code == "HARD_RPE_HIGH_IN_HEAT" for n in off.notes)
+    strip = lambda r: {k: v for k, v in record_to_dict(r).items() if k not in ("notes", "user_message")}
+    assert strip(on) == strip(off)
+
+
+def test_w8_effort_mode_keeps_hr_range_when_max_hr_known():
+    """W8: effort mode still shows the session's heart-rate range when max HR is known."""
+    p = generate_plan(replace(PERSONAS["P03"], max_hr=190))
+    w, s = first(p, EASY)
+    assert s.hr_range is not None
+    adv = advise(s, session_ref(w, s), series_for(s.date, {}, default=29.0), 24.0, KL, time(6, 30))
+    assert adv.effort_mode and adv.hr_range == s.hr_range
+
+
+@pytest.mark.parametrize("scenario", ("SC1", "SC4", "SC7"))
+def test_ev6_part1_c3_output_unchanged_with_heat_off(scenario):
+    """EV6 part 1: with HEAT_ENABLED off (the default), Component 3 still reproduces the
+    committed simulation traces exactly. Re-run scripts/simulate.py after changing Component 3."""
+    from pathlib import Path
+
+    trace = Path(__file__).resolve().parents[1] / "reports" / "c3_traces" / f"P08_{scenario}_adaptive.json"
+    committed = json.loads(trace.read_text(encoding="utf-8"))["records"]
+    assert c3config.HEAT_ENABLED is False
+    run = simulate("P08", PERSONAS["P08"], scenario, "adaptive", 0)
+    assert json.loads(json.dumps([record_to_dict(r) for r in run.records])) == committed

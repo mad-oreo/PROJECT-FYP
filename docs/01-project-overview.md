@@ -19,7 +19,7 @@ A three-stage pipeline:
  [ Component 1 ]  ML race-time prediction  → predicted time for 5K / 10K / 21.1K / 42.2K
         │
         ▼
- [ Component 2 ]  training-plan generation → a periodised plan (duration set by distance)
+ [ Component 2 ]  training-plan generation → a periodised plan (length set by the race date)
         │
         ▼
  user trains and logs completed / skipped sessions
@@ -30,14 +30,15 @@ A three-stage pipeline:
         └────────── loop back into the plan each week ──────────┘
 ```
 
-- **Inputs (user-facing):** fitness markers such as easy pace and heart rate. Note
-  the model in Component 1 was trained on a wider feature set than a runner can
-  realistically type in — see the *inference-time feature gap* open issue in
-  `docs/02-components-design.md`.
-- **Plan duration:** determined by the target distance (longer races → longer
-  plans).
-- **Adjustment trigger:** the runner uploads workout results. Consistency →
-  tougher next block; missed sessions → easier next block.
+- **Inputs (user-facing):** Component 1 takes ten self-reported inputs (age, sex, BMI,
+  resting heart rate, weekly km, runs per week, longest recent run, running experience,
+  course profile, injury history) plus an optional personal best; no lab test such as
+  VO2max. Easy pace, race date, recovery answers and an optional max HR go to Component 2.
+- **Plan duration:** set by the race date (up to 24 weeks, with a minimum per distance);
+  the distance sets the content of each phase.
+- **Adjustment trigger:** the runner logs each session (done/skipped, minutes, RPE) and a
+  weekly check-in. Missed minutes → next week eased, never made up; consistent weeks →
+  the next volume step comes a week earlier.
 
 ## Target users
 
@@ -64,7 +65,7 @@ methodological pipeline**, not state-of-the-art accuracy. In particular:
 |---|---|
 | C1 → C2 | predicted finish time for the chosen distance (the goal the plan is built around) |
 | C2 → user | a structured plan: weekly volume, phase, and named sessions with target intensity zones |
-| user → C3 | logged sessions, each with a load value (session-RPE) |
+| user → C3 | logged sessions (minutes, RPE) and a weekly check-in; adherence uses minutes (B-12), session-RPE load only feeds the ACWR history |
 | C3 → C2/plan | a scaling signal for next week's prescribed load (ease or progress), bounded by the safety cap |
 
 Keeping these interfaces clean is what lets the three components be built and

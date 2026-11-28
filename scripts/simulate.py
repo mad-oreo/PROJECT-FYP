@@ -55,7 +55,11 @@ def _job(args: tuple[str, str, str, int]) -> tuple[tuple[str, str, str, int], di
             "resume_notes": run.resume_notes,
             "records": [record_to_dict(r) for r in run.records],
         }
-    return args, metrics(run), [], trace
+    extra = []  # B-15 check: weekly actual / planned load of the perfect runner
+    if scenario == "SC1" and mode == "adaptive" and seed == 0:
+        extra = [r.actual_load / r.planned_load for r in run.records if r.planned_load > 0]
+        extra.append(sum(r.actual_load for r in run.records) / sum(r.planned_load for r in run.records))
+    return args, metrics(run), extra, trace
 
 
 def _round(d: dict[str, Any]) -> dict[str, Any]:
@@ -108,9 +112,12 @@ def main(argv: list[str] | None = None) -> int:
                     jobs.append((pid, sc, mode, seed))
     results: dict[tuple, dict[str, Any]] = {}
     TRACES.mkdir(parents=True, exist_ok=True)
+    sc1_ratios: dict[str, list[float]] = {}  # persona -> weekly ratios + whole-plan ratio last
     with ProcessPoolExecutor(max_workers=args.workers) as ex:
-        for key, m, _, trace in ex.map(_job, jobs, chunksize=4):
+        for key, m, extra, trace in ex.map(_job, jobs, chunksize=4):
             results[key] = m
+            if extra:
+                sc1_ratios[key[0]] = extra
             if trace is not None:
                 pid, sc, mode, _ = key
                 (TRACES / f"{pid}_{sc}_{mode}.json").write_text(json.dumps(trace, indent=1) + "\n", encoding="utf-8")
@@ -292,9 +299,14 @@ def main(argv: list[str] | None = None) -> int:
     rows = [[p, str(table[(p, "SC1", "adaptive")]["n_K4"]), _f(table[(p, "SC1", "adaptive")]["max_actual_acwr"], 3)]
             for p in ok]
     md += md_table(["persona", "K4 fired", "max actual ACWR"], rows)
-    md += ["", "B-15 whole-number RPE makes single weeks wobble by about ±5% against planned load, so a week the "
-           "governor planned at exactly ACWR 1.5 can log slightly above it, and K4 fires (decision for Naji: a "
-           "K4 margin).", "", "## Plan collapse (seed 0, all modes)", "",
+    weekly = [x for v in sc1_ratios.values() for x in v[:-1]]
+    whole = [v[-1] for v in sc1_ratios.values()]
+    md += ["", f"B-15 whole-number RPE makes single weeks wobble against planned load: observed weekly actual / "
+           f"planned load {min(weekly):.3f} to {max(weekly):.3f}, whole plan {min(whole):.3f} to {max(whole):.3f} "
+           f"(all personas). So a week the governor planned at exactly ACWR {C.ACWR_CAP} can log slightly above "
+           f"it. K4 does not fire: since B-28 it needs the runner to run clearly more minutes than planned "
+           f"(e > +{C.DEADBAND:.2f}), and whole-number RPE changes load, not minutes.", "",
+           "## Plan collapse (seed 0, all modes)", "",
            "Runs whose last 4 weeks before race day were prescribed less than half of the original plan's km. "
            "Cause: re-governing against actual history (B-20) caps next week at 1.5 x recent actual load; "
            "Component 2's governor meets the cap by shrinking easy volume while keeping hard sessions, so a "

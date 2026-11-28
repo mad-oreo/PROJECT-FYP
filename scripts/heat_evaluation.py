@@ -121,7 +121,8 @@ def ev4(fx, kl, cam, personas):
                         for k in ("W7", "W8", "W9", "W10"):
                             fired[k] += k in adv.rules_fired
                         fired["slowed"] += bool(adv.pace_target_adjusted and adv.pace_target_original
-                                                and adv.pace_target_adjusted > adv.pace_target_original + 0.5)
+                                                and adv.pace_target_adjusted
+                                                > adv.pace_target_original + H.PACE_CHANGE_DISPLAY_MIN_S)
                         target = ("effort " + (f"RPE {adv.rpe_range[0]}-{adv.rpe_range[1]}" if adv.rpe_range else "")
                                   if adv.effort_mode else
                                   f"{fmt_pace(adv.pace_target_original)} -> {fmt_pace(adv.pace_target_adjusted)}"
@@ -222,7 +223,7 @@ def main() -> int:
     md += ["## EV4 Scenario runs (first 2 plan weeks per persona)", "",
            "Counts of sessions where each rule fired. Per-session detail (levels, adjusted paces, best times, swaps) "
            "is in `reports/heat_evaluation.csv`.", ""] + \
-          table(["usual run time", "persona", "location", "sessions", "W7 applied", "pace slowed (> 0.5 s/km)",
+          table(["usual run time", "persona", "location", "sessions", "W7 applied", f"pace slowed (> {H.PACE_CHANGE_DISPLAY_MIN_S} s/km)",
                  "W8 effort mode", "W9 better time", "W10 safety swap"], summary)
     tot = {k: sum(r[i] for r in summary) for k, i in (("n", 3), ("W7", 4), ("slowed", 5), ("W8", 6), ("W9", 7),
                                                          ("W10", 8))}
