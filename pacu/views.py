@@ -20,7 +20,7 @@ from components.heat import config as H
 from src.pipeline import COURSE_ORDER, INJURY_ORDER
 
 from . import config
-from .handoff import PB_DISTANCE_KM, out_of_range, predicted_times_s, typical_error_min
+from .handoff import PB_DISTANCE_KM, out_of_range, pb_hms, predicted_times_s, typical_error_min
 from .labels import ACTION_NAMES, WEEKDAYS, rule_label
 from .runner import PRESET_NAMES, PRESETS, Runner, current_week, is_paused, preset_logs, slug
 
@@ -75,7 +75,8 @@ def prediction_view(r: Runner) -> dict[str, Any]:
     p = r.runner_profile
     if r.marathon_min is None or p is None:
         return {"available": False, "profile": None, "marathon_min": None, "times": [],
-                "typical_error_min": None, "error_note": "", "conversion_note": None, "out_of_range": []}
+                "typical_error_min": None, "error_note": "", "conversion_note": None, "out_of_range": [],
+                "pb_hms": None}
     times = predicted_times_s(r.marathon_min)
     rows = [{"distance": d, "name": DIST_NAMES[d], "time_s": times[d],
              "pace_s_per_km": times[d] / c2config.DISTANCE_KM[d]} for d in _ORDER]
@@ -105,6 +106,8 @@ def prediction_view(r: Runner) -> dict[str, Any]:
         "conversion_note": conversion_note,
         "out_of_range": [f"{w}. The model has not seen values like this, so treat the prediction with extra care."
                          for w in out_of_range(p)],
+        # Prefill of the PB hour/minute/second fields, as Streamlit page 1 (the PB at its own distance).
+        "pb_hms": dict(zip("hms", pb_hms(p.pb_minutes))) if p.has_pb else None,
     }
 
 

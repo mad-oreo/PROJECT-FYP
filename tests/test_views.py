@@ -14,7 +14,7 @@ from components.component3.logs import session_ref
 from components.heat import config as H
 from pacu import config
 from pacu.entries import logs_from_entries
-from pacu.handoff import RunnerProfile, predicted_times_s, typical_error_min
+from pacu.handoff import RunnerProfile, pb_hms, predicted_times_s, typical_error_min
 from pacu.labels import ACTION_NAMES
 from pacu.runner import PRESETS, Runner, current_week, preset_logs
 from pacu.views import (adjustments_view, meta_view, plan_view, prediction_view, record_view, runner_view,
@@ -69,6 +69,29 @@ def test_prediction_view_converted_pb_has_no_error_figure():
     r.marathon_min = 240.0
     v = prediction_view(r)
     assert v["typical_error_min"] is None and "P-3" in v["conversion_note"]
+
+
+def test_prediction_view_pb_hms_is_the_handoff_split():
+    """The PB h/min/s prefill comes from pb_hms (as Streamlit page 1 does), for a marathon PB and a converted PB."""
+    for prof in (PROFILE, replace(PROFILE, pb_minutes=25.0 + 7 / 60, pb_distance="5K")):
+        r = Runner("A")
+        r.profile, r.marathon_min = prof.to_dict(), 250.0
+        v = prediction_view(r)
+        h, m, s = pb_hms(prof.pb_minutes)
+        assert v["pb_hms"] == {"h": h, "m": m, "s": s}
+        json.dumps(v)
+    assert prediction_view(make_runner())["pb_hms"] == {"h": 4, "m": 10, "s": 0}  # 250.0 min
+
+
+def test_prediction_view_pb_hms_is_none_without_a_pb_or_prediction():
+    no_pb = Runner("A")
+    no_pb.profile, no_pb.marathon_min = replace(PROFILE, pb_minutes=None, pb_distance="M").to_dict(), 250.0
+    v = prediction_view(no_pb)
+    assert v["available"] and v["pb_hms"] is None
+    json.dumps(v)
+    empty = prediction_view(Runner("A"))
+    assert empty["available"] is False and "pb_hms" in empty and empty["pb_hms"] is None
+    json.dumps(empty)
 
 
 def test_views_handle_an_empty_runner():

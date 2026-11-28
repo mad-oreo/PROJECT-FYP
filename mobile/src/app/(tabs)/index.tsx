@@ -37,12 +37,6 @@ function parseNum(text: string): number | null {
 
 const strings = (xs: string[]): CodeName[] => xs.map((x) => ({ code: x, name: x }));
 
-/** Splits stored minutes into the three PB fields (the inverse of the server's h/min/s to minutes). */
-function splitPb(minutes: number): { h: string; m: string; s: string } {
-  const t = Math.round(minutes * 60);
-  return { h: String(Math.floor(t / 3600)), m: String(Math.floor((t % 3600) / 60)), s: String(t % 60) };
-}
-
 function initialText(p: RunnerProfile | null, key: NumKey): string {
   return p ? String(p[key]) : "";
 }
@@ -80,8 +74,7 @@ export default function PredictTab() {
 function PredictForm({ slug, meta, saved }: { slug: string; meta: Meta; saved: Prediction }) {
   const { bump } = useSession();
   const p = saved.profile;
-  const hadPb = p !== null && p.pb_minutes !== null;
-  const pb0 = hadPb ? splitPb(p.pb_minutes as number) : { h: "", m: "", s: "" };
+  const pb0 = saved.pb_hms; // the server splits the saved personal best into hours, minutes and seconds
 
   const [nums, setNums] = useState<Record<NumKey, string>>({
     age: initialText(p, "age"),
@@ -95,10 +88,10 @@ function PredictForm({ slug, meta, saved }: { slug: string; meta: Meta; saved: P
   const [gender, setGender] = useState(p ? p.gender : meta.genders[0]);
   const [course, setCourse] = useState(p ? p.course : meta.courses[0]);
   const [injury, setInjury] = useState(p ? p.injury_history : meta.injuries[0]);
-  const [pbDist, setPbDist] = useState(hadPb ? (p as RunnerProfile).pb_distance : NO_PB);
-  const [pbH, setPbH] = useState(pb0.h);
-  const [pbM, setPbM] = useState(pb0.m);
-  const [pbS, setPbS] = useState(pb0.s);
+  const [pbDist, setPbDist] = useState(p && pb0 ? p.pb_distance : NO_PB);
+  const [pbH, setPbH] = useState(pb0 ? String(pb0.h) : "");
+  const [pbM, setPbM] = useState(pb0 ? String(pb0.m) : "");
+  const [pbS, setPbS] = useState(pb0 ? String(pb0.s) : "");
   const [tried, setTried] = useState(false);
   const [submitError, setSubmitError] = useState<ApiError | null>(null);
   const [result, setResult] = useState<Prediction>(saved);

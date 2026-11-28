@@ -80,6 +80,7 @@ export type Prediction = {
   error_note: string;
   conversion_note: string | null;
   out_of_range: string[];
+  pb_hms: { h: number; m: number; s: number } | null; // personal best split for the PB fields; null = no personal best
 };
 
 // --- 2 plan setup -------------------------------------------------------------------------------
