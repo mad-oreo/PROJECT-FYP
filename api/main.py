@@ -1,0 +1,245 @@
+"""PACU API (Mobile phase 1): routes parse the request, call ``pacu``, save and return.
+
+No rule, threshold or calculation lives here. The runner file is saved only after the engine call
+succeeds, so a failed request leaves it byte-identical. Run it with::
+
+    python -m uvicorn api.main:app --host 0.0.0.0 --port 8000
+"""
+from __future__ import annotations
+
+import threading
+from datetime import date
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Optional
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from components.component2 import generate_plan
+from components.component2.serialize import parse_duration
+from components.heat.models import WeatherUnavailable
+from pacu import config, heat
+from pacu.entries import logs_from_entries
+from pacu.handoff import (RunnerProfile, build_plan_inputs, load_model, pb_minutes_from_hms,
+                          predict_marathon_min, predicted_times_s)
+from pacu.runner import Runner, current_week, is_paused, list_runners
+from pacu.runner import slug as to_slug
+from pacu.views import (adjustments_view, meta_view, plan_view, prediction_view, record_view, runner_view,
+                        setup_view, week_view)
+
+from .schemas import PlanIn, ProfileIn, RunnerIn, WeekIn
+
+NO_PREDICTION = "Do 1 · Prediction first."
+NO_PLAN = "Do 2 · Plan setup first."
+NOT_PAUSED = "The plan is not paused."
+
+
+@lru_cache(maxsize=1)
+def get_model() -> Any:
+    """Component 1 model, loaded once (the first prediction)."""
+    return load_model()
+
+
+def _msgs(items: list[Any]) -> list[dict[str, str]]:
+    return [{"code": m.code, "message": m.message} for m in items]
+
+
+class Store:
+    """The runner files of one data directory. One lock: the server has one user, and a double tap must
+    be seen as two requests in order, never as two at once."""
+
+    def __init__(self, data_dir: Optional[Path]) -> None:
+        self.dir = Path(data_dir) if data_dir is not None else config.DATA_DIR
+        self.lock = threading.RLock()
+        self._provider: Any = None
+
+    def path(self, slug: str) -> Path:
+        return self.dir / f"{slug}.json"
+
+    def load(self, slug: str) -> Runner:
+        if to_slug(slug) != slug or not self.path(slug).is_file():  # only a normalised slug names a file
+            raise HTTPException(404, f"No runner '{slug}'.")
+        return Runner.load(self.path(slug))
+
+    def heat_provider(self) -> Any:
+        if self._provider is None:
+            self._provider = heat.provider()
+        return self._provider
+
+
+def _update(r: Runner) -> Any:
+    """Component 3 replay of the saved runner; 409 while there is no usable plan."""
+    if not r.plan_inputs:
+        raise HTTPException(409, NO_PLAN)
+    try:
+        return r.update()
+    except ValueError as e:
+        raise HTTPException(409, str(e)) from None
+
+
+def create_app(data_dir: Optional[Path] = None) -> FastAPI:
+    app = FastAPI(title="PACU API", version="1")
+    store = Store(data_dir)
+
+    @app.exception_handler(ValueError)
+    async def engine_error(_: Request, e: ValueError) -> JSONResponse:
+        return JSONResponse({"detail": str(e)}, status_code=400)
+
+    @app.exception_handler(RequestValidationError)
+    async def bad_request(_: Request, e: RequestValidationError) -> JSONResponse:
+        detail = "; ".join(f"{'.'.join(str(p) for p in x['loc'] if p != 'body')}: {x['msg']}" for x in e.errors())
+        return JSONResponse({"detail": detail}, status_code=400)
+
+    @app.exception_handler(WeatherUnavailable)
+    async def weather_down(_: Request, e: WeatherUnavailable) -> JSONResponse:
+        return JSONResponse({"detail": f"Weather service unavailable: {e}"}, status_code=503)
+
+    # --- service ------------------------------------------------------------------------------
+
+    @app.get("/health")
+    def health() -> dict[str, Any]:
+        return {"ok": True, "name": "PACU"}
+
+    @app.get("/meta")
+    def meta() -> dict[str, Any]:
+        return meta_view()
+
+    # --- runners ------------------------------------------------------------------------------
+
+    @app.get("/runners")
+    def runners() -> list[dict[str, str]]:
+        with store.lock:
+            return [{"name": Runner.load(p).name, "slug": p.stem} for p in list_runners(store.dir)]
+
+    @app.post("/runners")
+    def create_runner(body: RunnerIn) -> dict[str, Any]:
+        name = body.name.strip()
+        if not name:
+            raise HTTPException(400, "Name must not be blank.")
+        with store.lock:
+            if store.path(to_slug(name)).exists():
+                raise HTTPException(409, f"A runner called '{to_slug(name)}' already exists.")
+            r = Runner(name)
+            r.save(store.dir)
+            return runner_view(r)
+
+    @app.get("/runners/{slug}")
+    def get_runner(slug: str) -> dict[str, Any]:
+        with store.lock:
+            return runner_view(store.load(slug))
+
+    # --- 1 prediction and 2 plan setup ----------------------------------------------------------
+
+    @app.get("/runners/{slug}/prediction")
+    def get_prediction(slug: str) -> dict[str, Any]:
+        with store.lock:
+            return prediction_view(store.load(slug))
+
+    @app.post("/runners/{slug}/prediction")
+    def post_prediction(slug: str, body: ProfileIn) -> dict[str, Any]:
+        with store.lock:
+            r = store.load(slug)
+            pb = None if body.pb_distance is None else pb_minutes_from_hms(body.pb_h, body.pb_m, body.pb_s)
+            profile = RunnerProfile(
+                age=body.age, bmi=body.bmi, gender=body.gender, weekly_km=body.weekly_km,
+                runs_per_week=body.runs_per_week, long_run_km=body.long_run_km, resting_hr=body.resting_hr,
+                experience_months=body.experience_months, course=body.course, injury_history=body.injury_history,
+                pb_minutes=pb, pb_distance="M" if body.pb_distance is None else body.pb_distance)
+            try:
+                marathon_min = predict_marathon_min(get_model(), profile)
+            except IndexError as e:  # as the Streamlit page catches it
+                raise ValueError(str(e)) from None
+            r.profile, r.marathon_min = profile.to_dict(), marathon_min
+            r.save(store.dir)
+            return prediction_view(r)
+
+    @app.get("/runners/{slug}/setup")
+    def get_setup(slug: str) -> dict[str, Any]:
+        with store.lock:
+            r = store.load(slug)
+            if r.marathon_min is None or r.runner_profile is None:
+                raise HTTPException(409, NO_PREDICTION)
+            return setup_view(r, date.today())
+
+    # --- 3 plan -------------------------------------------------------------------------------
+
+    @app.post("/runners/{slug}/plan")
+    def post_plan(slug: str, body: PlanIn) -> dict[str, Any]:
+        with store.lock:
+            r = store.load(slug)
+            profile = r.runner_profile
+            if r.marathon_min is None or profile is None:
+                raise HTTPException(409, NO_PREDICTION)
+            if r.logs and not body.replace_existing:
+                raise HTTPException(409, "You already have a plan with logged weeks. "
+                                         "Send replace_existing to start again from week 1.")
+            inputs = build_plan_inputs(
+                has_pb=profile.marathon_finisher, times_s=predicted_times_s(r.marathon_min),
+                target_distance=body.target_distance, easy_pace_s_per_km=parse_duration(body.easy_pace),
+                current_weekly_km=body.current_weekly_km, recovery_answers=tuple(body.recovery_answers),
+                injury_flag=body.injured, race_date=body.race_date, start_date=body.start_date,
+                long_run_weekday=body.long_run_weekday, max_hr=body.max_hr or None)
+            plan = generate_plan(inputs)
+            built = plan.status == "OK"
+            if built:
+                r.set_plan(plan)
+                r.save(store.dir)
+            return {"built": built, "status": plan.status, "weeks": plan.N + plan.hold_weeks,
+                    "capacity": plan.capacity, "c_rule": plan.c_rule, "warnings": _msgs(plan.warnings),
+                    "advisories": _msgs(plan.advisories), "suggestions": _msgs(plan.suggestions)}
+
+    @app.get("/runners/{slug}/plan")
+    def get_plan(slug: str) -> dict[str, Any]:
+        with store.lock:
+            r = store.load(slug)
+            return plan_view(r, _update(r))
+
+    # --- 4 this week --------------------------------------------------------------------------
+
+    @app.get("/runners/{slug}/week")
+    def get_week(slug: str) -> dict[str, Any]:
+        with store.lock:
+            r = store.load(slug)
+            return week_view(r, _update(r))
+
+    @app.post("/runners/{slug}/week")
+    def post_week(slug: str, body: WeekIn) -> dict[str, Any]:
+        with store.lock:
+            r = store.load(slug)
+            res = _update(r)
+            week = current_week(res)
+            if week is None:
+                raise HTTPException(409, "No week left to submit.")
+            logs = logs_from_entries(week, [e.model_dump() for e in body.entries],
+                                     body.extra_run.model_dump() if body.extra_run else None, is_paused(res))
+            if r.heat_on:
+                logs = heat.attach(r, logs, store.heat_provider())
+            new = r.submit_week(res, week, logs, tuple(body.recovery_answers), body.pain)
+            r.save(store.dir)  # only now: any ValueError above left the file untouched
+            key = (res.state.plan_version, week.label)
+            return {"submitted": [record_view(x) for x in new.records if (x.plan_version, x.week_label) == key],
+                    "week": week_view(r, new)}
+
+    @app.post("/runners/{slug}/resume")
+    def post_resume(slug: str) -> dict[str, Any]:
+        with store.lock:
+            r = store.load(slug)
+            if not is_paused(_update(r)):
+                raise HTTPException(409, NOT_PAUSED)
+            new = r.resume_now()
+            r.save(store.dir)
+            return week_view(r, new)
+
+    # --- 5 adjustments ------------------------------------------------------------------------
+
+    @app.get("/runners/{slug}/adjustments")
+    def get_adjustments(slug: str) -> dict[str, Any]:
+        with store.lock:
+            return adjustments_view(_update(store.load(slug)))
+
+    return app
+
+
+app = create_app()
