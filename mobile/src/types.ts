@@ -285,6 +285,8 @@ export type RecordView = {
   action_name: string;
   rule_labels: string[];
   message: string; // user_message, or "Week recorded."
+  compliance_text: string | null; // "77% of plan"; null when compliance is null
+  next_level_change_text: string | null; // "was 40.0 km (-4.7 km)"; null when either next level is null
 };
 
 export type MinutesPoint = { week_start: string; planned: number; ran: number };

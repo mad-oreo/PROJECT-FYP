@@ -288,3 +288,38 @@ def test_record_view_adds_names():
 def test_adjustments_view_with_no_weeks():
     r = planned_runner(); v = adjustments_view(r.update())
     assert v["records"] == [] and v["minutes_series"] == [] and v["empty_note"] == "No weeks submitted yet."
+
+
+def test_record_view_compliance_and_level_change_text():
+    """Streamlit's captions (show_record), built on the server so the phone does no arithmetic."""
+    r = planned_runner(); res = r.update()
+    w = current_week(res); res = r.submit_week(res, w, preset_logs(w, "skip_one"), (4, 4, 4), False)
+    rec = res.records[0]
+    assert rec.compliance is not None and rec.next_level_km_before is not None and rec.next_level_km_after is not None
+    v = record_view(rec)
+    pct = f"{rec.compliance * 100:.0f}"
+    delta = rec.next_level_km_after - rec.next_level_km_before
+    assert v["compliance_text"] == f"{pct}% of plan"
+    assert v["next_level_change_text"] == f"was {rec.next_level_km_before:.1f} km ({delta:+.1f} km)"
+    assert adjustments_view(res)["records"][0] == v
+    json.dumps(v)
+    # a known case, computed by hand: 0.7668 of plan, level 40.0 -> 35.3 is -4.7 km
+    k = replace(rec, compliance=0.7668, next_level_km_before=40.0, next_level_km_after=35.3)
+    kv = record_view(k)
+    assert kv["compliance_text"] == "77% of plan" and kv["next_level_km_before"] == 40.0
+    assert kv["next_level_change_text"] == "was 40.0 km (-4.7 km)"
+    up = record_view(replace(rec, next_level_km_before=30.0, next_level_km_after=31.5))
+    assert up["next_level_change_text"] == "was 30.0 km (+1.5 km)"
+
+
+def test_record_view_texts_are_none_without_the_numbers():
+    r = planned_runner(); res = r.update()
+    w = current_week(res); res = r.submit_week(res, w, preset_logs(w, "as_planned"), (4, 4, 4), False)
+    rec = res.records[0]
+    for kw in ({"compliance": None}, {"next_level_km_before": None}, {"next_level_km_after": None}):
+        v = record_view(replace(rec, **kw))
+        json.dumps(v)
+        if "compliance" in kw:
+            assert v["compliance_text"] is None and v["next_level_change_text"] is not None
+        else:
+            assert v["next_level_change_text"] is None and v["compliance_text"] is not None

@@ -101,14 +101,14 @@ function RecordCard({ rec }: { rec: RecordView }) {
         <Stat
           label="You ran"
           value={fmtMin(rec.actual_minutes)}
-          sub={rec.compliance !== null ? `Compliance ${show2(rec.compliance)} of planned minutes` : undefined}
+          sub={rec.compliance_text ?? undefined}
         />
         <Stat label="Load ratio (ACWR)" value={show2(rec.actual_acwr)} sub={"this week's load compared with the weeks before"} />
         {hasNext ? (
           <Stat
             label={`Next week${rec.next_week_label ? ` (${rec.next_week_label})` : ""} level`}
-            value={`${fmtKm(rec.next_level_km_before as number)} → ${fmtKm(rec.next_level_km_after as number)}`}
-            sub="before and after the change"
+            value={fmtKm(rec.next_level_km_after as number)}
+            sub={rec.next_level_change_text ?? undefined}
           />
         ) : null}
       </View>

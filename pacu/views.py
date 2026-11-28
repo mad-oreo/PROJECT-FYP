@@ -232,9 +232,16 @@ def week_view(r: Runner, res: UpdateResult) -> dict[str, Any]:
 
 def record_view(rec: AdjustmentRecord) -> dict[str, Any]:
     """One processed week: Component 3 record plus the plain names the Streamlit page shows."""
+    # The two captions of the Streamlit record card (show_record), built here so the phone does no arithmetic.
+    compliance_text = None if rec.compliance is None else f"{rec.compliance * 100:.0f}% of plan"
+    level_text = None
+    if rec.next_level_km_before is not None and rec.next_level_km_after is not None:
+        level_text = (f"was {rec.next_level_km_before:.1f} km "
+                      f"({rec.next_level_km_after - rec.next_level_km_before:+.1f} km)")
     return {**record_to_dict(rec), "action_name": ACTION_NAMES.get(rec.action, rec.action),
             "rule_labels": [rule_label(x) for x in rec.rules_fired],
-            "message": rec.user_message or "Week recorded."}
+            "message": rec.user_message or "Week recorded.",
+            "compliance_text": compliance_text, "next_level_change_text": level_text}
 
 
 def adjustments_view(res: UpdateResult) -> dict[str, Any]:
