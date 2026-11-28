@@ -323,3 +323,98 @@ def test_replan_over_logs_needs_confirmation(client, tmp_path):
     assert ok.status_code == 200 and ok.json()["built"] is True
     assert client.get(f"/runners/{slug}/week").json()["week"]["label"] == first["label"]  # week 1 again
     assert client.get(f"/runners/{slug}/adjustments").json()["records"] == []
+
+
+# --- fix round 1: input hardening ---------------------------------------------------------------
+
+def _raw_post(client, path, body: str):
+    return client.post(path, content=body, headers={"Content-Type": "application/json"})
+
+
+@pytest.mark.parametrize("literal", ["NaN", "Infinity", "-Infinity"])
+def test_non_finite_numbers_in_a_week_are_400_and_change_nothing(client, tmp_path, literal):
+    make_runner().save(tmp_path)
+    before = (tmp_path / "test-runner.json").read_bytes()
+    wk = client.get("/runners/test-runner/week").json()
+    entries = wk["presets"]["as_planned"]
+    import json
+    base = {"entries": entries, **CHECK_IN}
+    for field in ("km", "minutes"):
+        body = json.dumps({**base, "entries": [{**entries[0], field: "@@"}, *entries[1:]]}).replace('"@@"', literal)
+        assert _raw_post(client, "/runners/test-runner/week", body).status_code == 400, field
+    for field in ("km", "minutes"):
+        extra = {"date": wk["week"]["start_date"], "minutes": 20.0, "rpe": 3, "km": 3.0, field: "@@"}
+        body = json.dumps({**base, "extra_run": extra}).replace('"@@"', literal)
+        assert _raw_post(client, "/runners/test-runner/week", body).status_code == 400, field
+    assert (tmp_path / "test-runner.json").read_bytes() == before
+    assert b"NaN" not in before and b"Infinity" not in before
+
+
+@pytest.mark.parametrize("literal", ["NaN", "Infinity"])
+def test_non_finite_numbers_in_prediction_and_plan_are_400(client, tmp_path, literal):
+    import json
+    client.post("/runners", json={"name": "Aina"})
+    client.post("/runners/aina/prediction", json=PROFILE_IN)
+    before = (tmp_path / "aina.json").read_bytes()
+    for field in ("bmi", "weekly_km", "long_run_km"):
+        body = json.dumps({**PROFILE_IN, field: "@@"}).replace('"@@"', literal)
+        assert _raw_post(client, "/runners/aina/prediction", body).status_code == 400, field
+    body = json.dumps({**PLAN_IN, "current_weekly_km": "@@"}).replace('"@@"', literal)
+    assert _raw_post(client, "/runners/aina/plan", body).status_code == 400
+    assert (tmp_path / "aina.json").read_bytes() == before
+
+
+@pytest.mark.parametrize("pace", ["inf", "-inf", "nan", "1e999", "5:inf", "1e308:99"])
+def test_non_finite_easy_pace_is_400_not_500(client, tmp_path, pace):
+    client.post("/runners", json={"name": "Aina"})
+    client.post("/runners/aina/prediction", json=PROFILE_IN)
+    before = (tmp_path / "aina.json").read_bytes()
+    resp = client.post("/runners/aina/plan", json={**PLAN_IN, "easy_pace": pace})
+    assert resp.status_code == 400 and isinstance(resp.json()["detail"], str)
+    assert (tmp_path / "aina.json").read_bytes() == before
+
+
+def test_overflow_in_the_engine_is_400(client, tmp_path, monkeypatch):
+    import api.main as main
+    client.post("/runners", json={"name": "Aina"})
+    client.post("/runners/aina/prediction", json=PROFILE_IN)
+
+    def boom(_):
+        raise OverflowError("too large")
+    monkeypatch.setattr(main, "generate_plan", boom)
+    assert client.post("/runners/aina/plan", json=PLAN_IN).status_code == 400
+
+
+# --- fix round 1: corrupt runner files ----------------------------------------------------------
+
+def test_corrupt_file_does_not_break_the_runner_list(client, tmp_path):
+    client.post("/runners", json={"name": "Aina"})
+    (tmp_path / "bad.json").write_text("{not json", encoding="utf-8")
+    (tmp_path / "odd.json").write_text("[1, 2]", encoding="utf-8")  # valid JSON, not a runner
+    resp = client.get("/runners")
+    assert resp.status_code == 200 and resp.json() == [{"name": "Aina", "slug": "aina"}]
+
+
+def test_corrupt_runner_file_gives_an_explicit_error(client, tmp_path):
+    (tmp_path / "bad.json").write_text("{not json", encoding="utf-8")
+    (tmp_path / "odd.json").write_text("[1, 2]", encoding="utf-8")
+    for slug in ("bad", "odd"):
+        for method, path in (("get", f"/runners/{slug}"), ("get", f"/runners/{slug}/week"),
+                             ("post", f"/runners/{slug}/resume")):
+            resp = getattr(client, method)(path)
+            assert resp.status_code == 500, path
+            assert f"{slug}.json" in resp.json()["detail"] and "unreadable" in resp.json()["detail"]
+    assert (tmp_path / "bad.json").read_text(encoding="utf-8") == "{not json"  # never rewritten
+    assert client.post("/runners", json={"name": "Bad"}).status_code == 409  # does not overwrite it
+
+
+def test_a_bug_is_not_reported_as_bad_input(client, tmp_path, monkeypatch):
+    import api.main as main
+    make_runner().save(tmp_path)
+
+    def bug(*a, **k):
+        raise ValueError("internal")
+    monkeypatch.setattr(main, "week_view", bug)
+    # outside the engine calls a ValueError is a server fault: the test client re-raises it as a 500
+    quiet = TestClient(main.create_app(data_dir=tmp_path), raise_server_exceptions=False)
+    assert quiet.get("/runners/test-runner/week").status_code == 500

@@ -7,11 +7,13 @@ succeeds, so a failed request leaves it byte-identical. Run it with::
 """
 from __future__ import annotations
 
+import json
 import threading
+from contextlib import contextmanager
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -46,6 +48,19 @@ def _msgs(items: list[Any]) -> list[dict[str, str]]:
     return [{"code": m.code, "message": m.message} for m in items]
 
 
+@contextmanager
+def engine_errors() -> Iterator[None]:
+    """A ValueError raised by pacu or a component is bad input: 400. Used only around engine calls, so a
+    ValueError from anywhere else (a bug, a corrupt file) is not reported as the client's mistake."""
+    try:
+        yield
+    except (ValueError, OverflowError) as e:
+        raise HTTPException(400, str(e)) from None
+
+
+UNREADABLE = (ValueError, KeyError, TypeError, AttributeError, OSError)  # a runner file that is not a saved runner
+
+
 class Store:
     """The runner files of one data directory. One lock: the server has one user, and a double tap must
     be seen as two requests in order, never as two at once."""
@@ -61,7 +76,10 @@ class Store:
     def load(self, slug: str) -> Runner:
         if to_slug(slug) != slug or not self.path(slug).is_file():  # only a normalised slug names a file
             raise HTTPException(404, f"No runner '{slug}'.")
-        return Runner.load(self.path(slug))
+        try:
+            return Runner.load(self.path(slug))
+        except UNREADABLE:  # server fault, not bad input: name the file, never rewrite it
+            raise HTTPException(500, f"Runner file '{slug}.json' is unreadable (corrupt data file).") from None
 
     def heat_provider(self) -> Any:
         if self._provider is None:
@@ -77,15 +95,13 @@ def _update(r: Runner) -> Any:
         return r.update()
     except ValueError as e:
         raise HTTPException(409, str(e)) from None
+    except (KeyError, TypeError):
+        raise HTTPException(500, f"The saved plan of '{to_slug(r.name)}' is unreadable (corrupt data file).") from None
 
 
 def create_app(data_dir: Optional[Path] = None) -> FastAPI:
     app = FastAPI(title="PACU API", version="1")
     store = Store(data_dir)
-
-    @app.exception_handler(ValueError)
-    async def engine_error(_: Request, e: ValueError) -> JSONResponse:
-        return JSONResponse({"detail": str(e)}, status_code=400)
 
     @app.exception_handler(RequestValidationError)
     async def bad_request(_: Request, e: RequestValidationError) -> JSONResponse:
@@ -111,7 +127,13 @@ def create_app(data_dir: Optional[Path] = None) -> FastAPI:
     @app.get("/runners")
     def runners() -> list[dict[str, str]]:
         with store.lock:
-            return [{"name": Runner.load(p).name, "slug": p.stem} for p in list_runners(store.dir)]
+            out = []
+            for p in list_runners(store.dir):
+                try:
+                    out.append({"name": Runner.load(p).name, "slug": p.stem})
+                except UNREADABLE:
+                    continue  # one unreadable file must not hide the other runners
+            return out
 
     @app.post("/runners")
     def create_runner(body: RunnerIn) -> dict[str, Any]:
@@ -141,16 +163,18 @@ def create_app(data_dir: Optional[Path] = None) -> FastAPI:
     def post_prediction(slug: str, body: ProfileIn) -> dict[str, Any]:
         with store.lock:
             r = store.load(slug)
-            pb = None if body.pb_distance is None else pb_minutes_from_hms(body.pb_h, body.pb_m, body.pb_s)
-            profile = RunnerProfile(
-                age=body.age, bmi=body.bmi, gender=body.gender, weekly_km=body.weekly_km,
-                runs_per_week=body.runs_per_week, long_run_km=body.long_run_km, resting_hr=body.resting_hr,
-                experience_months=body.experience_months, course=body.course, injury_history=body.injury_history,
-                pb_minutes=pb, pb_distance="M" if body.pb_distance is None else body.pb_distance)
-            try:
-                marathon_min = predict_marathon_min(get_model(), profile)
-            except IndexError as e:  # as the Streamlit page catches it
-                raise ValueError(str(e)) from None
+            with engine_errors():
+                pb = None if body.pb_distance is None else pb_minutes_from_hms(body.pb_h, body.pb_m, body.pb_s)
+                profile = RunnerProfile(
+                    age=body.age, bmi=body.bmi, gender=body.gender, weekly_km=body.weekly_km,
+                    runs_per_week=body.runs_per_week, long_run_km=body.long_run_km, resting_hr=body.resting_hr,
+                    experience_months=body.experience_months, course=body.course,
+                    injury_history=body.injury_history, pb_minutes=pb,
+                    pb_distance="M" if body.pb_distance is None else body.pb_distance)
+                try:
+                    marathon_min = predict_marathon_min(get_model(), profile)
+                except IndexError as e:  # as the Streamlit page catches it
+                    raise ValueError(str(e)) from None
             r.profile, r.marathon_min = profile.to_dict(), marathon_min
             r.save(store.dir)
             return prediction_view(r)
@@ -161,7 +185,8 @@ def create_app(data_dir: Optional[Path] = None) -> FastAPI:
             r = store.load(slug)
             if r.marathon_min is None or r.runner_profile is None:
                 raise HTTPException(409, NO_PREDICTION)
-            return setup_view(r, date.today())
+            with engine_errors():
+                return setup_view(r, date.today())
 
     # --- 3 plan -------------------------------------------------------------------------------
 
@@ -175,13 +200,14 @@ def create_app(data_dir: Optional[Path] = None) -> FastAPI:
             if r.logs and not body.replace_existing:
                 raise HTTPException(409, "You already have a plan with logged weeks. "
                                          "Send replace_existing to start again from week 1.")
-            inputs = build_plan_inputs(
-                has_pb=profile.marathon_finisher, times_s=predicted_times_s(r.marathon_min),
-                target_distance=body.target_distance, easy_pace_s_per_km=parse_duration(body.easy_pace),
-                current_weekly_km=body.current_weekly_km, recovery_answers=tuple(body.recovery_answers),
-                injury_flag=body.injured, race_date=body.race_date, start_date=body.start_date,
-                long_run_weekday=body.long_run_weekday, max_hr=body.max_hr or None)
-            plan = generate_plan(inputs)
+            with engine_errors():
+                inputs = build_plan_inputs(
+                    has_pb=profile.marathon_finisher, times_s=predicted_times_s(r.marathon_min),
+                    target_distance=body.target_distance, easy_pace_s_per_km=parse_duration(body.easy_pace),
+                    current_weekly_km=body.current_weekly_km, recovery_answers=tuple(body.recovery_answers),
+                    injury_flag=body.injured, race_date=body.race_date, start_date=body.start_date,
+                    long_run_weekday=body.long_run_weekday, max_hr=body.max_hr or None)
+                plan = generate_plan(inputs)
             built = plan.status == "OK"
             if built:
                 r.set_plan(plan)
@@ -212,11 +238,12 @@ def create_app(data_dir: Optional[Path] = None) -> FastAPI:
             week = current_week(res)
             if week is None:
                 raise HTTPException(409, "No week left to submit.")
-            logs = logs_from_entries(week, [e.model_dump() for e in body.entries],
-                                     body.extra_run.model_dump() if body.extra_run else None, is_paused(res))
-            if r.heat_on:
-                logs = heat.attach(r, logs, store.heat_provider())
-            new = r.submit_week(res, week, logs, tuple(body.recovery_answers), body.pain)
+            with engine_errors():
+                logs = logs_from_entries(week, [e.model_dump() for e in body.entries],
+                                         body.extra_run.model_dump() if body.extra_run else None, is_paused(res))
+                if r.heat_on:
+                    logs = heat.attach(r, logs, store.heat_provider())
+                new = r.submit_week(res, week, logs, tuple(body.recovery_answers), body.pain)
             r.save(store.dir)  # only now: any ValueError above left the file untouched
             key = (res.state.plan_version, week.label)
             return {"submitted": [record_view(x) for x in new.records if (x.plan_version, x.week_label) == key],
@@ -228,7 +255,8 @@ def create_app(data_dir: Optional[Path] = None) -> FastAPI:
             r = store.load(slug)
             if not is_paused(_update(r)):
                 raise HTTPException(409, NOT_PAUSED)
-            new = r.resume_now()
+            with engine_errors():
+                new = r.resume_now()
             r.save(store.dir)
             return week_view(r, new)
 
