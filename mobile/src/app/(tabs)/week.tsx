@@ -10,7 +10,7 @@ import { fmtDate, fmtKm, fmtMin } from "@/format";
 import { RecordCard, recordKey } from "@/RecordCard";
 import { useSession } from "@/session";
 import type { CodeName, Entry, Meta, RecordView, WeekBody, WeekSubmitResult, WeekView } from "@/types";
-import { Card, Choice, ErrorNotice, Field, Notice, PrimaryButton, Scale, Screen, ServerDown, colors } from "@/ui";
+import { Card, Choice, ErrorNotice, Field, Notice, PrimaryButton, Scale, Screen, colors } from "@/ui";
 import { useLoad } from "@/useLoad";
 
 /** Quick-fill choice "Enter it myself": the as_planned preset with every `done` off (the brief). */
@@ -107,9 +107,10 @@ export default function WeekTab() {
             onSubmitted={(res) => accept(res.week, res.submitted)}
             onResumed={(week) => accept(week, null)}
             onStale={reload}
+            reloading={loading}
           />
         ) : (
-          <ActiveForm key={formKey} slug={slug} meta={meta} view={view} onSubmitted={(res) => accept(res.week, res.submitted)} onStale={reload} />
+          <ActiveForm key={formKey} slug={slug} meta={meta} view={view} onSubmitted={(res) => accept(res.week, res.submitted)} onStale={reload} reloading={loading} />
         )}
       </>
     );
@@ -141,9 +142,22 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** What went wrong with a submit: unreachable server, or the server's own words. */
-function SubmitError({ error, onRetry }: { error: ApiError; onRetry: () => Promise<unknown> }) {
-  if (error.status === 0) return <ServerDown onRetry={() => void onRetry()} />;
+/**
+ * What went wrong with a submit. Status 0 (no answer, a timeout or a lost reply) does not say whether the
+ * server saved the week, so Retry never sends the submit again: it reloads the week, and the runner then sees
+ * what the server really holds (the next week, or the same one) and submits from a form that matches it.
+ */
+function SubmitError({ error, onCheck, busy }: { error: ApiError; onCheck: () => void; busy: boolean }) {
+  const { serverUrl } = useSession();
+  if (error.status === 0) {
+    return (
+      <>
+        <Notice kind="error">{`Can't reach the PACU server at ${serverUrl}`}</Notice>
+        <Text style={styles.small}>Your entries are kept. Retry loads this week from the server again; nothing is sent twice.</Text>
+        <PrimaryButton title="Retry" secondary busy={busy} onPress={onCheck} />
+      </>
+    );
+  }
   // 409: nothing to submit or not paused (the server's text); 400: the engine's message about the entries.
   return <Notice kind={error.status === 409 ? "warning" : "error"}>{error.message}</Notice>;
 }
@@ -179,9 +193,10 @@ type ActiveProps = {
   view: WeekView;
   onSubmitted: (res: WeekSubmitResult) => void;
   onStale: () => void;
+  reloading: boolean; // the week is being fetched again: the submit button waits
 };
 
-function ActiveForm({ slug, meta, view, onSubmitted, onStale }: ActiveProps) {
+function ActiveForm({ slug, meta, view, onSubmitted, onStale, reloading }: ActiveProps) {
   const week = view.week;
   const [preset, setPreset] = useState(MANUAL_CODE);
   const [rows, setRows] = useState<Row[]>(() => rowsFor(view, MANUAL_CODE));
@@ -306,9 +321,18 @@ function ActiveForm({ slug, meta, view, onSubmitted, onStale }: ActiveProps) {
       <Card title="Weekly check-in">
         <CheckIn meta={meta} answers={answers} setAnswers={setAnswers} />
         <ToggleRow label={PAIN_TEXT} value={pain} onValueChange={setPain} />
-        {submitError ? <SubmitError error={submitError} onRetry={submit} /> : null}
+        {submitError ? (
+          <SubmitError
+            error={submitError}
+            busy={reloading}
+            onCheck={() => {
+              setSubmitError(null);
+              onStale();
+            }}
+          />
+        ) : null}
         {tried && blocked ? <Notice kind="warning">Check the numbers marked above.</Notice> : null}
-        <PrimaryButton title="Submit this week" onPress={submit} />
+        <PrimaryButton title="Submit this week" onPress={submit} busy={reloading} />
       </Card>
     </>
   );
@@ -323,9 +347,10 @@ type PausedProps = {
   onSubmitted: (res: WeekSubmitResult) => void;
   onResumed: (week: WeekView) => void;
   onStale: () => void;
+  reloading: boolean;
 };
 
-function PausedView({ slug, meta, view, onSubmitted, onResumed, onStale }: PausedProps) {
+function PausedView({ slug, meta, view, onSubmitted, onResumed, onStale, reloading }: PausedProps) {
   const [answers, setAnswers] = useState<number[]>(() => meta.recovery_questions.map(() => meta.default_recovery_answer));
   const [pain, setPain] = useState(STILL_PAIN_DEFAULT);
   const [resumeError, setResumeError] = useState<ApiError | null>(null);
@@ -363,16 +388,34 @@ function PausedView({ slug, meta, view, onSubmitted, onResumed, onStale }: Pause
             {m.message}
           </Notice>
         ))}
-        {resumeError ? <SubmitError error={resumeError} onRetry={doResume} /> : null}
-        <PrimaryButton title="I can run again: resume today" onPress={doResume} />
+        {resumeError ? (
+          <SubmitError
+            error={resumeError}
+            busy={reloading}
+            onCheck={() => {
+              setResumeError(null);
+              onStale();
+            }}
+          />
+        ) : null}
+        <PrimaryButton title="I can run again: resume today" onPress={doResume} busy={reloading} />
       </Card>
       {view.week ? (
         <Card title="Still not running?">
           {view.rest_week_note ? <Text style={styles.line}>{view.rest_week_note}</Text> : null}
           <CheckIn meta={meta} answers={answers} setAnswers={setAnswers} />
           <ToggleRow label={STILL_PAIN_TEXT} value={pain} onValueChange={setPain} />
-          {restError ? <SubmitError error={restError} onRetry={submitRest} /> : null}
-          <PrimaryButton title="Submit a rest week" secondary onPress={submitRest} />
+          {restError ? (
+            <SubmitError
+              error={restError}
+              busy={reloading}
+              onCheck={() => {
+                setRestError(null);
+                onStale();
+              }}
+            />
+          ) : null}
+          <PrimaryButton title="Submit a rest week" secondary onPress={submitRest} busy={reloading} />
         </Card>
       ) : null}
     </>
