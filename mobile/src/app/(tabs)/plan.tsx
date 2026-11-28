@@ -179,7 +179,7 @@ function SessionRow({ s }: { s: PlanSession }) {
   ].filter((x): x is string => x !== null);
   return (
     <View style={styles.session}>
-      <Text style={styles.sessionTitle}>{`${s.day} ${fmtDate(s.date)}: ${s.title}`}</Text>
+      <Text style={styles.sessionTitle}>{`${fmtDate(s.date)}: ${s.title}`}</Text>
       <Text style={styles.weekLine}>{facts.join(" · ")}</Text>
       {s.rule_labels.length > 0 ? <Text style={styles.small}>{`Why: ${s.rule_labels.join("; ")}`}</Text> : null}
     </View>
