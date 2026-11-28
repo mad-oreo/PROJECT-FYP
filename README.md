@@ -11,6 +11,7 @@ Prediction for Distance Runners Using Machine Learning.*
 
 | Heat Engine | Weather-aware training advice (WBGT, Liljegren): heat levels, heat-adjusted paces, best time to run, safety swaps; advice only | `components/heat/` |
 | Prototype app (Stage 4) | Streamlit app running all three components for one runner, with a demo clock | `app/`, `pacu/` |
+| Mobile app (D12) | Expo (Android) app + FastAPI server over `pacu/`, same five steps; Streamlit is the fallback | `mobile/`, `api/` |
 
 Project notes for contributors are in `CLAUDE.md` and `docs/`.
 
@@ -37,6 +38,33 @@ and why, week by week).
 - **No logic in the UI:** `pacu/handoff.py` (prediction and P-1/P-2 handoff, shared with
   `scripts/full_pipeline_demo.py`) and `pacu/runner.py` (runner state and weekly loop).
 - Out of scope (D10): watch/Strava import, accounts, deployment, retraining, notifications.
+- Since D12 the Streamlit app is the frozen fallback for the mobile app below: no new features.
+
+## Mobile app (Android, D12)
+
+The same five steps on a phone: an Expo (React Native, TypeScript) app in `mobile/` that talks to a
+FastAPI server in `api/`. The server calls `pacu/` (so the real Component 1/2/3), and `pacu/views.py`
+and `pacu/entries.py` shape the data as JSON. The app only fetches, shows and sends: it holds no rule
+or number. It reads and writes the same runner files as Streamlit (`app_data/runners/`).
+
+```bash
+# 1. the server, from the project root (laptop)
+python -m uvicorn api.main:app --host 0.0.0.0 --port 8000
+
+# 2. the app, in a second terminal (first time: npm install)
+cd mobile
+npx expo start        # scan the QR with Expo Go on an Android phone
+```
+
+- Phone and laptop must be on the same network; for the demo use the laptop's Windows Mobile Hotspot.
+  In the app open Settings (gear) and set the server address, by default `http://192.168.137.1:8000`
+  (the hotspot gateway). Windows asks to allow Python (port 8000) and Node (port 8081) through the
+  firewall the first time.
+- Expo SDK 58 (`mobile/package.json`): the Expo Go app on the phone must support it.
+- **No login and no authentication.** The server is for a local network only; do not expose it to the internet.
+- Phase 1 has no heat screens (the Heat Engine is still in Streamlit). Screens are in `mobile/src/app/`.
+- `cd mobile && npx tsc --noEmit` is the type check; the API is tested in `tests/test_api.py`.
+- Step-by-step demo and fallback: `docs/mobile-demo-checklist.md`.
 
 ## Heat Engine (`components/heat/`, D11)
 

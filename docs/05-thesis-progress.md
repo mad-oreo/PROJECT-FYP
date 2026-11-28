@@ -46,6 +46,41 @@ Done when: one runner can go through every screen on the real engine, the demo c
 K1 easing, U1 step-forward and the R1 pain path, an end-to-end test passes, Component 2
 output stays byte-identical, and screenshots exist for Chapters 3 and 4.
 
+### Mobile app, phase 1 (D12, started 29 Nov 2026)
+
+The proposal's Objective iii says "mobile application prototype" and the audit (RPT-13) flagged the
+Streamlit web app as not meeting it, so the five steps above are now also an Android app: Expo
+(React Native, TypeScript) in `mobile/` over a FastAPI server in `api/` that calls `pacu/`. Streamlit stays
+as a frozen fallback. Design: `docs/superpowers/specs/2026-11-29-mobile-app-design.md`. Demo steps:
+`docs/mobile-demo-checklist.md`.
+
+**Status, 29 Nov 2026: code-complete, not yet run on a phone.** Evidence so far (laptop only):
+- `python -m pytest -q`: 600 passed in 147.55 s (2 min 27 s); 118 warnings. This includes `tests/test_api.py` (the full loop over HTTP, K1, U1, the
+  R1 pain pause and resume, bad input leaves the runner file unchanged), `tests/test_views.py`, and
+  `tests/test_c3_api.py::test_persona_output_unchanged_without_c3` (Component 2 output unchanged).
+- The four report scripts (`persona_report.py`, `simulate.py`, `full_pipeline_demo.py --tag current`,
+  `heat_evaluation.py`) re-run with no diff in `reports/`.
+- `cd mobile && npx tsc --noEmit`: exit 0, no errors (Expo SDK 58.1.0).
+- The tsc check and the API tests do not prove anything about how the screens look or behave on a phone.
+
+**Pending with Naji (needs the phone, not done):**
+- [ ] The on-phone run-through over the laptop hotspot (the demo script in the checklist): every screen
+      loads, no red error, numbers match Streamlit for the same runner file. Fix what it finds.
+- [ ] Check that the Expo Go app on the phone supports SDK 58; if not, recreate the project on the SDK
+      it supports (`--template default@sdk-<n>`, steps in the checklist).
+- [ ] Windows firewall: allow Python (port 8000) and Node (port 8081) when asked.
+- [ ] 8 Dec: rehearse the checklist end to end; no code changes that day. 9 Dec: report presentation.
+
+**Phase 2 (10 Dec 2026 to the exhibition on 3 Jan 2027), not started:**
+- [ ] Heat Engine in the app: home city in Settings, heat advice on the Week screen (Streamlit still shows it).
+- [ ] Mockup visual style (dark cards, large numbers) in place of the plain phase 1 styling.
+- [ ] Weekly-km chart (original vs current), rule-trace detail with labels.
+- [ ] Phone screenshots for Chapter 3 (replace Figure 3.3, RPT-34) and Chapter 4, and the client-server
+      architecture figure (phone, FastAPI, `pacu`, C1/C2/C3/Heat) for Chapter 3.
+- [ ] Optional, only if Naji asks: an installable APK (needs an Expo account and EAS Build, so outside D12 until then).
+- [ ] Chapter 3 knock-on: Objective iii keeps "mobile application prototype", so RPT-13 ("web-based
+      prototype") closes once the phone run-through passes.
+
 ## Chapter 4 plan (when it starts)
 
 - **K gain justification** — explain how the proportional gain was chosen and what
@@ -86,7 +121,7 @@ code auditors' items that only affect how results are reported.
 - [ ] RPT-10: zone anchoring on easy pace is own design (A-33), not Knopp.
 - [ ] RPT-11: Ch3 §3.6 splits, 200 km cap and 1/2 sex coding do not exist; describe the real 6 cleaning rules and CV-only selection.
 - [ ] RPT-12: "three objectives" but four are listed; Table 3.1 maps three.
-- [ ] RPT-13: "mobile application" → web-based prototype (Streamlit).
+- [ ] RPT-13: "mobile application" → web-based prototype (Streamlit). Changed by D12 (29 Nov 2026): keep "mobile application prototype" and show the Expo app, once the on-phone run-through passes.
 - [ ] RPT-14: add the Heat Engine to Ch1 §1.5 and a Ch3 §3.7.4.
 - [ ] RPT-15: overclaims ("guarantee", "proves", "proven concept", "demonstrating the effectiveness").
 - [ ] RPT-16: Ch1 §1.6 "more comprehensive physiological inputs such as VO2max" contradicts the minimal-input contribution.

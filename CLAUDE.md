@@ -52,6 +52,11 @@ started Nov 2026). One Streamlit app runs C1 → C2 → C3 for one runner with a
 replays Component 3 (`components/component3/replay.py`, shared with the CLI). Keep all
 logic out of the UI. Plan and scope: `docs/05-thesis-progress.md`, Stage 4.
 
+**Mobile app** (decision D12, 29 Nov 2026): `api/` (FastAPI routes) and `mobile/` (Expo, Android, routes in
+`mobile/src/app/`) replace Streamlit as the UI; Streamlit stays as a frozen fallback. Both hold no logic:
+only `pacu/views.py` and `pacu/entries.py` shape data for them. No auth, local network only. Demo steps:
+`docs/mobile-demo-checklist.md`.
+
 Full design: `docs/02-components-design.md`.
 
 ## Who you're working with (working style)
@@ -110,7 +115,7 @@ are standard library only. Run everything from the project root (`pytest.ini` se
 `pythonpath = .`).
 
 ```bash
-python -m pytest -q                                           # all tests (~525, about 1.5-2.5 min)
+python -m pytest -q                                           # all tests (600 as of 29 Nov 2026, about 1.5-2.5 min)
 python -m pytest -q tests/test_c3_rules.py                    # one file
 python -m pytest -q tests/test_c3_rules.py::test_pain_before_break   # one test
 python -m pytest -q -k "k4 or u1"                             # by keyword
@@ -122,6 +127,8 @@ python scripts/feature_headroom.py    # C1 plateau check -> results/feature_head
 python -m components.component2 --input reports/inputs/P03.json --pretty
 python -m components.component3 --plan plan.json --logs logs.json --checkins checkins.json --as-of 2027-01-10 --pretty
 python -m streamlit run app/streamlit_app.py    # Stage 4 prototype (runner files in app_data/, git-ignored)
+python -m uvicorn api.main:app --host 0.0.0.0 --port 8000   # mobile app server (D12), then in mobile/: npx expo start
+cd mobile && npx tsc --noEmit                   # mobile type check
 python scripts/heat_evaluation.py     # Heat Engine EV1-EV6 from fixtures -> reports/heat_evaluation.*
 python -m components.heat --lat 3.1 --lon 101.7 --date 2026-11-10 --fixture tests/fixtures/weather/kuala_lumpur_92d.json --pretty
 ```
@@ -193,6 +200,7 @@ notebooks/       Component 1: 01 cleaning, 02 training, 03 extended models
 src/             pipeline.py, riegel.py; src/component_* are old June prototypes (superseded, untouched)
 components/      component2/, component3/, heat/ (Heat Engine)
 app/, pacu/      Stage 4 Streamlit prototype and its integration layer (handoff, runner state, labels)
+api/, mobile/    Mobile app (D12): FastAPI server over pacu/; Expo app (no logic; node_modules git-ignored)
 personas/        P01-P14 Component 2 fixtures (P11 is BELOW_ENTRY_MINIMUM, so 13 are simulated)
 tests/           pytest suite; tests/helpers.py has make_inputs() and riegel_times()
 scripts/         report, simulation, demo and tuning scripts (above)
