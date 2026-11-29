@@ -35,10 +35,16 @@ export default function AdaptTab() {
   } else if (!data) {
     body = <ActivityIndicator style={{ marginTop: 24 }} />;
   } else if (data.empty_note) {
-    body = <Notice>{data.empty_note}</Notice>;
+    body = (
+      <>
+        {error ? <ErrorNotice error={error} onRetry={reload} /> : null /* a failed refresh, old data still shown */}
+        <Notice>{data.empty_note}</Notice>
+      </>
+    );
   } else {
     body = (
       <>
+        {error ? <ErrorNotice error={error} onRetry={reload} /> : null /* a failed refresh, old data still shown */}
         {data.notes.map((m, i) => (
           <Notice key={`n-${m.code}-${i}`}>{m.message}</Notice>
         ))}

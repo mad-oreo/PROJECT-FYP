@@ -48,7 +48,12 @@ export default function PlanTab() {
     body = <ActivityIndicator style={{ marginTop: 24 }} />;
   } else {
     // Another runner or server remounts the view, so no expanded week carries over.
-    body = <PlanBody key={`${serverUrl}|${slug}`} plan={data} />;
+    body = (
+      <>
+        {error ? <ErrorNotice error={error} onRetry={reload} /> : null /* a failed refresh, old data still shown */}
+        <PlanBody key={`${serverUrl}|${slug}`} plan={data} />
+      </>
+    );
   }
   return (
     <Screen onRefresh={slug ? reload : undefined} refreshing={loading && !!data}>

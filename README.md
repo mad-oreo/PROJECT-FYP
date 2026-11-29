@@ -48,8 +48,9 @@ and `pacu/entries.py` shape the data as JSON. The app only fetches, shows and se
 or number. It reads and writes the same runner files as Streamlit (`app_data/runners/`).
 
 ```bash
-# 1. the server, from the project root (laptop)
-python -m uvicorn api.main:app --host 0.0.0.0 --port 8000
+# 1. the server, from the project root (laptop); turn the hotspot on first, then bind to its address
+python -m uvicorn api.main:app --host 192.168.137.1 --port 8000
+#    (fallback if that address is not available: --host 0.0.0.0, which listens on every network)
 
 # 2. the app, in a second terminal (first time: npm install)
 cd mobile
@@ -59,7 +60,7 @@ npx expo start        # scan the QR with Expo Go on an Android phone
 - Phone and laptop must be on the same network; for the demo use the laptop's Windows Mobile Hotspot.
   In the app open Settings (gear) and set the server address, by default `http://192.168.137.1:8000`
   (the hotspot gateway). Windows asks to allow Python (port 8000) and Node (port 8081) through the
-  firewall the first time.
+  firewall the first time: allow them on private networks only (untick Public).
 - Expo SDK 58 (`mobile/package.json`): the Expo Go app on the phone must support it.
 - **No login and no authentication.** The server is for a local network only; do not expose it to the internet.
 - Phase 1 has no heat screens (the Heat Engine is still in Streamlit). Screens are in `mobile/src/app/`.

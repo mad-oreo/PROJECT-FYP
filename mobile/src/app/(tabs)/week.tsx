@@ -36,7 +36,10 @@ const asError = (e: unknown): ApiError => (e instanceof ApiError ? e : new ApiEr
 
 // --- page ---------------------------------------------------------------------------------------
 
-type Submitted = { key: string; records: RecordView[] };
+/** `at` names the week the server sent back after the submit; the cards belong to the plan that produced it. */
+type Submitted = { key: string; at: string; records: RecordView[] };
+/** Which week a view shows: status, label and start date (labels restart in a new plan, dates do not repeat). */
+const weekId = (v: WeekView): string => `${v.status}|${v.week?.label ?? ""}|${v.week?.start_date ?? ""}`;
 /** The week the server sent back after a POST, used until the refetch replaces `base` (the data it is newer than). */
 type Fresh = { key: string; base: WeekView | null; week: WeekView };
 
@@ -59,14 +62,15 @@ export default function WeekTab() {
 
   /** After a POST: show the server's new week at once (no second submit of the old refs), then refetch. */
   const accept = (week: WeekView, records: RecordView[] | null) => {
-    if (records) setSubmitted({ key, records });
+    setSubmitted(records ? { key, at: weekId(week), records } : null); // resume ends the old cards too
     setFresh({ key, base: latest.current, week });
     setSubmits((n) => n + 1);
     bump(); // header, Plan and Adapt refetch too
   };
 
   const view = fresh && fresh.key === key && fresh.base === data ? fresh.week : data;
-  const records = submitted && submitted.key === key ? submitted.records : [];
+  // A plan rebuilt on Setup changes the week the server returns, so the old cards stop matching and drop out.
+  const records = submitted && submitted.key === key && view && weekId(view) === submitted.at ? submitted.records : [];
 
   let body: React.ReactNode;
   if (!slug) {

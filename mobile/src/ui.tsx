@@ -62,7 +62,7 @@ export function Screen({ children, onRefresh, refreshing = false }: ScreenProps)
         <Text style={styles.headerName}>{runner ? runner.name : slug ? slug : "No runner selected"}</Text>
         {runner?.today ? <Text style={styles.headerDate}>Demo clock: {fmtDate(runner.today)}</Text> : null}
         {!slug ? (
-          <Pressable accessibilityRole="link" onPress={() => router.push("/settings")}>
+          <Pressable accessibilityRole="link" onPress={() => router.navigate("/settings")}>
             <Text style={styles.link}>Pick or create a runner in Settings</Text>
           </Pressable>
         ) : null}
@@ -262,7 +262,7 @@ export function ServerDown({ onRetry }: { onRetry: () => void }) {
       <Notice kind="error">{`Can't reach the PACU server at ${serverUrl}`}</Notice>
       <View style={styles.row}>
         <PrimaryButton title="Retry" onPress={onRetry} />
-        <PrimaryButton title="Open settings" secondary onPress={() => router.push("/settings")} />
+        <PrimaryButton title="Open settings" secondary onPress={() => router.navigate("/settings")} />
       </View>
     </Card>
   );

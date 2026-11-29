@@ -27,19 +27,36 @@ firewall prompts are still to do. If something below fails on the phone, note it
 1. **Turn on the laptop hotspot.** Windows Settings, Network & internet, Mobile hotspot, On. Join the
    hotspot from the phone. (University Wi-Fi often blocks device-to-device traffic, which is why the
    hotspot is used.)
-2. **Start the server.** From the project root:
+2. **Start the server.** From the project root, with the hotspot already on:
    ```bash
-   python -m uvicorn api.main:app --host 0.0.0.0 --port 8000
+   python -m uvicorn api.main:app --host 192.168.137.1 --port 8000
    ```
-   `--host 0.0.0.0` is needed so the phone can reach it. **Windows will ask to allow Python through the
-   firewall: click Allow yourself** (private networks; the hotspot may count as public, tick what the
-   dialog offers).
-3. **Start the app server.** In a second terminal:
+   `--host 192.168.137.1` binds the server to the hotspot address only, so the phone can reach it and
+   the university Wi-Fi cannot. 192.168.137.1 is the Windows Mobile Hotspot's default address for the
+   laptop. If uvicorn says it cannot bind that address (the hotspot is off or uses another address; check
+   with `ipconfig`), turn the hotspot on first. Fallback if you cannot get that address:
+   `--host 0.0.0.0`, which listens on every network, so keep the laptop off the campus Wi-Fi while it runs.
+   **Windows will ask to allow Python through the firewall: click Allow yourself.** Allow it on
+   **Private networks only: untick Public.** The server has no login and serves runner profiles, so a
+   rule for public networks would expose it to the campus Wi-Fi. If the phone cannot connect after
+   that, note it for the rehearsal; do not fix it by ticking Public.
+3. **Start Expo (Metro).** In a second terminal:
    ```bash
    cd mobile
    npx expo start
    ```
-   Windows asks again for Node (Metro, port 8081): click Allow.
+   Windows asks again for Node (Metro, port 8081): allow it on **Private networks only** as well.
+   Check the address in the QR block (`exp://...`). If it is not `192.168.137.x`, Metro has picked the
+   laptop's campus Wi-Fi address and Expo Go cannot load the bundle. Stop it, then set the address and
+   start again. Git Bash:
+   ```bash
+   REACT_NATIVE_PACKAGER_HOSTNAME=192.168.137.1 npx expo start
+   ```
+   PowerShell:
+   ```powershell
+   $env:REACT_NATIVE_PACKAGER_HOSTNAME = "192.168.137.1"; npx expo start
+   ```
+   Or leave the QR alone and type `exp://192.168.137.1:8081` into Expo Go (*Enter URL manually*).
 4. **Open the app.** In Expo Go on the phone, tap *Scan QR code* and scan the QR from the terminal.
    First load takes a while (the JS bundle is built). Expo Go must be on the same hotspot.
 5. **Set the server address.** In the app tap the gear (top right), Settings. The default address is
@@ -52,6 +69,10 @@ firewall prompts are still to do. If something below fails on the phone, note it
    `{"ok":true,"name":"PACU"}`. If not, the firewall or the address is the problem, not the app.
 
 ## Demo script
+
+Use runners without a home city. A runner made in Streamlit with a home city has heat advice switched on,
+and then submitting a week fetches weather: with no internet the server answers 503 and the week cannot
+be submitted. Runners made on the phone never have a home city, so make the demo runners on the phone.
 
 Runner files are saved in `app_data/runners/` on the laptop (git-ignored). Use new names each run, or
 delete the old files first so the demo starts clean. All numbers come from the server; the phone only
@@ -104,9 +125,11 @@ below to compare).
 ## If something breaks on the day
 
 1. Phone cannot reach the server: Test connection in Settings; check the address with `ipconfig`; check
-   the hotspot is still on and the phone is on it; check the firewall rule for Python (port 8000).
-2. Expo Go cannot load the bundle: check the Node firewall rule (port 8081); stop and restart
-   `npx expo start`; shake the phone and Reload.
+   the hotspot is still on and the phone is on it; check the firewall rule for Python (port 8000, private
+   network). If the server was started with `--host 192.168.137.1` and the hotspot was off at that moment,
+   restart it with the hotspot on.
+2. Expo Go cannot load the bundle: check the QR address is `192.168.137.x` (setup step 3); check the Node
+   firewall rule (port 8081); stop and restart `npx expo start`; shake the phone and Reload.
 3. Last resort: use the Streamlit fallback.
 
 ## Fallback: Streamlit on the laptop
@@ -122,7 +145,7 @@ Engine advice, which the phone app does not have in phase 1.
 ## Known limits (say these if asked)
 
 - No login or accounts, and no authentication on the server: it is for a local network only (the
-  hotspot). Do not expose port 8000 to the internet.
+  hotspot). Do not expose port 8000 to the internet, and allow the firewall rules on private networks only.
 - Android only, in Expo Go. iOS is not tested. There is no installable APK in phase 1.
 - No heat screens in phase 1 (home city, heat advice). The Heat Engine is in the code and in Streamlit.
 - Plain styling in phase 1; the mockup look, the weekly-km chart and rule-trace detail come in phase 2.

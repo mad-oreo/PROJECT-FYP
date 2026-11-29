@@ -139,6 +139,25 @@ def test_pain_path_pause_and_resume(client, tmp_path):
     assert client.post("/runners/test-runner/resume").status_code == 409  # no longer paused
 
 
+def test_submit_week_after_resume(client, tmp_path):
+    """Version 2 restarts its labels at 1 (refs at W1), so a week submitted after resume must still work, and only once."""
+    make_runner().save(tmp_path)
+    for pain in (False, False, True, True):
+        client.post("/runners/test-runner/week", json=week_body(client, "test-runner", pain=pain))
+    assert client.post("/runners/test-runner/resume").status_code == 200
+    wk = client.get("/runners/test-runner/week").json()
+    assert wk["status"] == "active" and wk["week"]["label"] == "1"
+    body = {"entries": wk["presets"]["as_planned"], **CHECK_IN}
+    first = client.post("/runners/test-runner/week", json=body)
+    assert first.status_code == 200
+    sub = first.json()["submitted"]
+    assert len(sub) == 1 and sub[0]["week_label"] == "1" and sub[0]["plan_version"] == 2
+    before = (tmp_path / "test-runner.json").read_bytes()
+    second = client.post("/runners/test-runner/week", json=body)
+    assert second.status_code == 400 and "Unknown session ref" in second.json()["detail"]
+    assert (tmp_path / "test-runner.json").read_bytes() == before
+
+
 def test_rest_week_while_paused(client, tmp_path):
     make_runner().save(tmp_path)
     for pain in (False, False, True, True):
