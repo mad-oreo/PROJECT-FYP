@@ -1,15 +1,24 @@
 // Settings: which server to talk to, and which runner (or a new one).
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { ApiError, createRunner, health, listRunners, normalizeUrl } from "@/api";
 import { useSession } from "@/session";
 import { useLoad } from "@/useLoad";
-import { Card, ErrorNotice, Field, Notice, PrimaryButton, Screen, colors } from "@/ui";
+import { fonts, makeStyles, radius, ThemeMode, useTheme } from "@/theme";
+import { Card, Choice, ErrorNotice, Field, Notice, PrimaryButton, Screen } from "@/ui";
+
+const MODES = [
+  { code: "light", name: "Light" },
+  { code: "dark", name: "Dark" },
+  { code: "system", name: "Phone setting" },
+];
 
 type Probe = { ok: true; text: string } | { ok: false; text: string };
 
 export default function Settings() {
+  const styles = useStyles();
+  const { mode, setMode } = useTheme();
   const { serverUrl, setServerUrl, slug, setSlug, bump, reloadMeta } = useSession();
   const [url, setUrl] = useState(serverUrl);
   const [probe, setProbe] = useState<Probe | null>(null);
@@ -57,11 +66,19 @@ export default function Settings() {
 
   return (
     <Screen>
+      <Card title="Appearance">
+        <Choice options={MODES} value={mode} onChange={(c) => setMode(c as ThemeMode)} />
+      </Card>
+
       <Card title="Server">
         <Field label="PACU server address" value={url} onChangeText={setUrl} keyboardType="url" placeholder="http://192.168.137.1:8000" />
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          <PrimaryButton title="Save address" onPress={save} disabled={saved} />
-          <PrimaryButton title="Test connection" secondary onPress={test} />
+        <View style={styles.buttons}>
+          <View style={styles.flex}>
+            <PrimaryButton title="Save address" onPress={save} disabled={saved} />
+          </View>
+          <View style={styles.flex}>
+            <PrimaryButton title="Test connection" secondary onPress={test} />
+          </View>
         </View>
         {probe ? <Notice kind={probe.ok ? "success" : "error"}>{probe.text}</Notice> : null}
         {!saved ? <Notice kind="info">The address above is not saved yet.</Notice> : null}
@@ -78,15 +95,10 @@ export default function Settings() {
               onPress={() => pick(r.slug)}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
-              style={{
-                borderWidth: 1,
-                borderColor: on ? colors.primary : colors.border,
-                backgroundColor: on ? colors.infoBg : "#fff",
-                borderRadius: 8,
-                padding: 12,
-              }}
+              style={[styles.runner, on && styles.runnerOn]}
             >
-              <Text style={{ fontSize: 16, color: colors.text, fontWeight: on ? "700" : "400" }}>{on ? `${r.name} (selected)` : r.name}</Text>
+              <View style={[styles.radio, on && styles.radioOn]}>{on ? <View style={styles.radioDot} /> : null}</View>
+              <Text style={styles.runnerName}>{on ? `${r.name} (selected)` : r.name}</Text>
             </Pressable>
           );
         })}
@@ -101,3 +113,14 @@ export default function Settings() {
     </Screen>
   );
 }
+
+const useStyles = makeStyles(({ palette }) => ({
+  flex: { flex: 1 },
+  buttons: { flexDirection: "row", gap: 10 },
+  runner: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingHorizontal: 14, borderRadius: radius.control, backgroundColor: palette.control, borderWidth: 1.5, borderColor: "transparent" },
+  runnerOn: { backgroundColor: palette.tintSoft, borderColor: palette.tintBorder },
+  radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: palette.faint, alignItems: "center", justifyContent: "center" },
+  radioOn: { borderColor: palette.red },
+  radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: palette.red },
+  runnerName: { flex: 1, fontFamily: fonts.heading, fontSize: 15, color: palette.ink },
+}));

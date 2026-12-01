@@ -1,14 +1,15 @@
 // Step 3, Plan: the training plan (Streamlit page 3). Shows the server's plan view as it is: the phone
 // computes nothing (no totals, differences or ratios). Phase 1 has no chart; the original and current
-// km are two numbers per week row.
+// km are two numbers per week row. Layout from the Training Plan mockup: phase bar, this week, day cards.
 import React, { useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { getPlan } from "@/api";
-import { fmtDate, fmtKm, fmtMin } from "@/format";
+import { capitalize, fmtDate, fmtKm, fmtMin, fmtRange } from "@/format";
 import { useSession } from "@/session";
+import { fonts, makeStyles, radius, useTheme } from "@/theme";
 import type { KmPoint, Msg, PlanSession, PlanView, PlanWeek } from "@/types";
-import { Card, ErrorNotice, Notice, Screen, colors } from "@/ui";
+import { Card, ErrorNotice, Loading, Notice, Pill, Screen, Section, SessionCard, Stat, StatGrid, StepFirst, StripeCard } from "@/ui";
 import { useLoad } from "@/useLoad";
 
 /** Two decimals for display; a missing or non-finite number shows as a dash. */
@@ -37,15 +38,12 @@ export default function PlanTab() {
     // 409 "Do 2 · Plan setup first." is a prompt for the earlier step, not a failure.
     body =
       error.status === 409 ? (
-        <Card>
-          <Notice kind="warning">{error.message}</Notice>
-          <Text style={styles.small}>Open the Setup tab and build your plan first.</Text>
-        </Card>
+        <StepFirst message={error.message} hint="Open the Setup tab and build your plan first." />
       ) : (
         <ErrorNotice error={error} onRetry={reload} />
       );
   } else if (!data) {
-    body = <ActivityIndicator style={{ marginTop: 24 }} />;
+    body = <Loading />;
   } else {
     // Another runner or server remounts the view, so no expanded week carries over.
     body = (
@@ -56,7 +54,7 @@ export default function PlanTab() {
     );
   }
   return (
-    <Screen onRefresh={slug ? reload : undefined} refreshing={loading && !!data}>
+    <Screen eyebrow="Step 3 of 5 · Plan" title="Training plan" onRefresh={slug ? reload : undefined} refreshing={loading && !!data}>
       {body}
     </Screen>
   );
@@ -76,17 +74,83 @@ function Notes({ items, kind }: { items: Msg[]; kind: "warning" | "info" }) {
   );
 }
 
-function Fact({ label, value, sub }: { label: string; value: string; sub?: string }) {
+/** Phases in the order the plan runs them, each marked done, current or still to come (display grouping only). */
+function phaseSteps(weeks: PlanWeek[]): { name: string; state: "done" | "current" | "future" }[] {
+  const names: string[] = [];
+  for (const w of weeks) if (!names.includes(w.pacu_phase)) names.push(w.pacu_phase);
+  const now = weeks.find((w) => w.is_current);
+  const at = now ? names.indexOf(now.pacu_phase) : -1;
+  return names.map((name, i) => ({ name, state: at < 0 ? "future" : i < at ? "done" : i === at ? "current" : "future" }));
+}
+
+
+function PhaseBar({ weeks }: { weeks: PlanWeek[] }) {
+  const styles = useStyles();
+  const { palette, type } = useTheme();
+  const steps = phaseSteps(weeks);
+  const phaseBar = { done: palette.strong, current: palette.red, future: palette.line };
+  const now = weeks.find((w) => w.is_current);
   return (
-    <View style={styles.fact}>
-      <Text style={styles.factLabel}>{label}</Text>
-      <Text style={styles.factValue}>{value}</Text>
-      {sub ? <Text style={styles.small}>{sub}</Text> : null}
+    <View style={styles.phase}>
+      {now ? <Text style={type.eyebrow}>{`${now.pacu_phase} phase · ${now.week_type} week`}</Text> : null}
+      <View style={styles.phaseBars}>
+        {steps.map((p) => (
+          <View key={p.name} style={styles.flex}>
+            <View style={[styles.phaseBar, { backgroundColor: phaseBar[p.state] }]} />
+            <Text style={[styles.phaseLabel, p.state === "current" && styles.phaseLabelNow, p.state === "future" && styles.phaseLabelLater]}>
+              {capitalize(p.name)}
+            </Text>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
 
+/** The five zone colours, so the stripes on the day cards can be read. */
+function ZoneLegend() {
+  const { zones } = useTheme();
+  const styles = useStyles();
+  return (
+    <View style={styles.legend}>
+      {Object.entries(zones).map(([code, z]) => (
+        <View key={code} style={styles.legendItem}>
+          <View style={[styles.legendDot, { backgroundColor: z.bar }]} />
+          <Text style={styles.legendText}>{code}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** The current week, large: "Week 3 of 16 ... 52.0 km weekly total". */
+function ThisWeek({ week: w, totalWeeks }: { week: PlanWeek; totalWeeks: number }) {
+  const styles = useStyles();
+  const { type } = useTheme();
+  return (
+    <StripeCard style={styles.thisWeek}>
+      <View style={styles.thisWeekTop}>
+        <View style={styles.flex}>
+          <View style={styles.baseline}>
+            <Text style={styles.weekBig}>{`Week ${w.label}`}</Text>
+            <Text style={styles.weekOf}>{`of ${totalWeeks}`}</Text>
+          </View>
+          <Text style={type.small}>{`${w.sessions.length} runs · ${w.week_type} week`}</Text>
+        </View>
+        <View style={styles.kmBox}>
+          <Text style={styles.kmBig}>{fmtKm(w.km)}</Text>
+          <Text style={type.small}>weekly total</Text>
+        </View>
+      </View>
+      <ZoneLegend />
+      {w.c3_changes.length > 0 ? <Pill text="Changed by Component 3" tone="amber" /> : null}
+    </StripeCard>
+  );
+}
+
 function PlanBody({ plan }: { plan: PlanView }) {
+  const styles = useStyles();
+  const { type } = useTheme();
   const f = plan.facts;
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [pacesOpen, setPacesOpen] = useState(false);
@@ -96,45 +160,58 @@ function PlanBody({ plan }: { plan: PlanView }) {
     for (const p of plan.km_series.original) m.set(p.start_date, p);
     return m;
   }, [plan.km_series.original]);
+  const current = plan.weeks.find((w) => w.is_current) ?? null;
 
   return (
     <>
-      <Card title="Your training plan">
-        <Fact label="Race" value={f.race_name} sub={`${fmtDate(f.race_date)} ${f.race_date.slice(0, 4)}`} />
-        <Fact label="Weeks" value={String(f.weeks)} />
-        <Fact label="Capacity" value={f.capacity} sub={`rule ${f.c_rule}, recovery score ${f.recovery_score}`} />
-        <Fact label="Plan version" value={String(f.plan_version)} sub={f.plan_reason || undefined} />
-        <Fact label="Status" value={f.status} />
-      </Card>
+      <PhaseBar weeks={plan.weeks} />
+
+      {current ? (
+        <>
+          <ThisWeek week={current} totalWeeks={f.weeks} />
+          <Section title="This week" aside={fmtRange(current.start_date, current.end_date)} />
+          {current.sessions.map((s) => (
+            <SessionRow key={s.ref} s={s} />
+          ))}
+          <Notes items={current.notes} kind="info" />
+        </>
+      ) : null}
 
       <Notes items={plan.warnings} kind="warning" />
       <Notes items={plan.advisories} kind="warning" />
 
-      <Card title="Weeks">
-        <Text style={styles.small}>Tap a week to see its sessions.</Text>
-        {plan.weeks.map((w) => (
-          <WeekRow
-            key={w.start_date}
-            week={w}
-            original={original.get(w.start_date) ?? null}
-            expanded={!!open[w.start_date]}
-            onToggle={() => setOpen((o) => ({ ...o, [w.start_date]: !o[w.start_date] }))}
-          />
-        ))}
+      <Card title="Your plan">
+        <StatGrid>
+          <Stat style={styles.half} label="Race" value={f.race_name} sub={`${fmtDate(f.race_date)} ${f.race_date.slice(0, 4)}`} />
+          <Stat style={styles.half} label="Weeks" value={String(f.weeks)} />
+          <Stat style={styles.half} label="Capacity" value={f.capacity} sub={`rule ${f.c_rule}, recovery score ${f.recovery_score}`} />
+          <Stat style={styles.half} label="Plan version" value={String(f.plan_version)} sub={f.plan_reason || undefined} />
+        </StatGrid>
+        <View style={styles.statusRow}>
+          <Text style={type.small}>Status</Text>
+          <Pill text={f.status} tone={f.status === "ACTIVE" ? "green" : "amber"} />
+        </View>
       </Card>
 
+      <Section title="All weeks" aside="tap a week for its sessions" />
+      {plan.weeks.map((w) => (
+        <WeekRow
+          key={w.start_date}
+          week={w}
+          original={original.get(w.start_date) ?? null}
+          expanded={!!open[w.start_date]}
+          onToggle={() => setOpen((o) => ({ ...o, [w.start_date]: !o[w.start_date] }))}
+        />
+      ))}
+
       <Card title="Paces used in this plan">
-        <Pressable
-          onPress={() => setPacesOpen((v) => !v)}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: pacesOpen }}
-        >
+        <Pressable onPress={() => setPacesOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: pacesOpen }} style={styles.linkHit}>
           <Text style={styles.link}>{pacesOpen ? "Hide paces" : "Show paces"}</Text>
         </Pressable>
         {pacesOpen
           ? plan.paces.map((p) => (
               <View key={p.label} style={styles.paceRow}>
-                <Text style={styles.paceLabel}>{p.label}</Text>
+                <Text style={[type.bodySoft, styles.flex]}>{p.label}</Text>
                 <Text style={styles.paceValue}>{p.pace}</Text>
               </View>
             ))
@@ -145,24 +222,32 @@ function PlanBody({ plan }: { plan: PlanView }) {
 }
 
 function WeekRow({ week: w, original, expanded, onToggle }: { week: PlanWeek; original: KmPoint | null; expanded: boolean; onToggle: () => void }) {
+  const styles = useStyles();
+  const { palette, type } = useTheme();
   const changed = w.c3_changes.length > 0;
   return (
     <View style={[styles.week, w.is_current && styles.weekNow]}>
       <Pressable onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded }} style={styles.weekHead}>
-        <View style={styles.weekTitleRow}>
-          <Text style={styles.weekTitle}>
-            {`Week ${w.label}: ${fmtDate(w.start_date)} - ${fmtDate(w.end_date)}`}
-          </Text>
-          {w.is_current ? <Text style={styles.badgeNow}>This week</Text> : null}
+        <View style={[styles.weekBadge, w.is_current && styles.weekBadgeNow]}>
+          <Text style={[styles.weekBadgeText, w.is_current && { color: palette.onStrong }]}>{w.label}</Text>
         </View>
-        <Text style={styles.weekLine}>{`${w.pacu_phase} · ${w.week_type} · ${fmtKm(w.km)} · ACWR ${show2(w.acwr)}`}</Text>
-        <Text style={styles.small}>{`Original plan ${original ? fmtKm(original.km) : "-"} · Current plan ${fmtKm(w.km)}`}</Text>
-        {changed ? <Text style={styles.badgeC3}>Changed by Component 3</Text> : null}
-        <Text style={styles.link}>{expanded ? "Hide sessions" : "Show sessions"}</Text>
+        <View style={[styles.flex, styles.weekText]}>
+          <View style={styles.weekTitleRow}>
+            <Text style={styles.weekTitle}>{fmtRange(w.start_date, w.end_date)}</Text>
+            {w.is_current ? <Pill text="This week" tone="teal" solid /> : null}
+          </View>
+          <Text style={type.small}>{`${capitalize(w.pacu_phase)} · ${w.week_type} · ACWR ${show2(w.acwr)}`}</Text>
+          <Text style={type.small}>{`Original plan ${original ? fmtKm(original.km) : "-"} · Current plan ${fmtKm(w.km)}`}</Text>
+          {changed ? <Pill text="Changed by Component 3" tone="amber" /> : null}
+        </View>
+        <View style={styles.weekRight}>
+          <Text style={styles.weekKm}>{fmtKm(w.km)}</Text>
+          <Text style={styles.chevron}>{expanded ? "▴" : "▾"}</Text>
+        </View>
       </Pressable>
       {expanded ? (
         <View style={styles.weekBody}>
-          {changed ? <Text style={styles.small}>{`Component 3: ${w.c3_changes.join(", ")}`}</Text> : null}
+          {changed ? <Text style={type.small}>{`Component 3: ${w.c3_changes.join(", ")}`}</Text> : null}
           {w.sessions.map((s) => (
             <SessionRow key={s.ref} s={s} />
           ))}
@@ -174,41 +259,56 @@ function WeekRow({ week: w, original, expanded, onToggle }: { week: PlanWeek; or
 }
 
 function SessionRow({ s }: { s: PlanSession }) {
+  const { type } = useTheme();
   const hr = hrText(s.hr_range);
-  const facts = [
-    s.main_zone,
-    fmtKm(s.km),
-    fmtMin(s.minutes),
-    s.target_rpe !== null ? `Target RPE ${s.target_rpe}` : null,
-    hr ? `HR ${hr}` : null,
-  ].filter((x): x is string => x !== null);
+  const facts = [fmtMin(s.minutes), s.target_rpe !== null ? `RPE ${s.target_rpe}` : null, hr ? `HR ${hr}` : null].filter((x): x is string => x !== null);
   return (
-    <View style={styles.session}>
-      <Text style={styles.sessionTitle}>{`${fmtDate(s.date)}: ${s.title}`}</Text>
-      <Text style={styles.weekLine}>{facts.join(" · ")}</Text>
-      {s.rule_labels.length > 0 ? <Text style={styles.small}>{`Why: ${s.rule_labels.join("; ")}`}</Text> : null}
-    </View>
+    <SessionCard date={s.date} title={s.title} detail={facts.join(" · ")} amount={fmtKm(s.km)} zone={s.main_zone} highlight={s.slot === "LONG" || s.slot === "RACE"}>
+      {s.rule_labels.length > 0 ? <Text style={type.small}>{`Why: ${s.rule_labels.join("; ")}`}</Text> : null}
+    </SessionCard>
   );
 }
 
-const styles = StyleSheet.create({
-  small: { fontSize: 12, lineHeight: 17, color: colors.muted },
-  link: { fontSize: 13, color: colors.primary, paddingVertical: 2 },
-  fact: { gap: 1 },
-  factLabel: { fontSize: 12, color: colors.muted },
-  factValue: { fontSize: 17, fontWeight: "700", color: colors.text },
-  week: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, backgroundColor: colors.card },
-  weekNow: { borderColor: colors.primary, borderWidth: 2, backgroundColor: colors.infoBg },
-  weekHead: { padding: 10, gap: 3 },
-  weekTitleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  weekTitle: { flex: 1, fontSize: 14, fontWeight: "700", color: colors.text },
-  weekLine: { fontSize: 13, color: colors.text },
-  badgeNow: { fontSize: 11, fontWeight: "700", color: colors.primaryText, backgroundColor: colors.primary, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, overflow: "hidden" },
-  badgeC3: { alignSelf: "flex-start", fontSize: 11, fontWeight: "700", color: colors.warnText, backgroundColor: colors.warnBg, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, overflow: "hidden" },
-  weekBody: { paddingHorizontal: 10, paddingBottom: 10, gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 8 },
-  session: { gap: 2 },
-  sessionTitle: { fontSize: 14, fontWeight: "600", color: colors.text },
+const useStyles = makeStyles(({ palette, outline }) => ({
+  flex: { flex: 1, minWidth: 0 },
+  half: { width: "47%" },
+  baseline: { flexDirection: "row", alignItems: "baseline", gap: 7 },
+
+  phase: { gap: 9 },
+  phaseBars: { flexDirection: "row", gap: 5 },
+  phaseBar: { height: 6, borderRadius: 999, marginBottom: 7 },
+  phaseLabel: { fontFamily: fonts.label, fontSize: 11.5, textAlign: "center", color: palette.inkSoft },
+  phaseLabelNow: { fontFamily: fonts.heading, color: palette.ink },
+  phaseLabelLater: { color: palette.muted },
+
+  thisWeek: { gap: 16 },
+  thisWeekTop: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  weekBig: { fontFamily: fonts.display, fontSize: 28, lineHeight: 32, letterSpacing: -0.6, color: palette.ink },
+  weekOf: { fontFamily: fonts.label, fontSize: 15, color: palette.muted },
+  kmBox: { alignItems: "flex-end" },
+  kmBig: { fontFamily: fonts.display, fontSize: 26, lineHeight: 32, letterSpacing: -0.6, color: palette.strong },
+  legend: { flexDirection: "row", justifyContent: "space-between" },
+  legendItem: { alignItems: "center", gap: 5 },
+  legendDot: { width: 10, height: 10, borderRadius: 5 },
+  legendText: { fontFamily: fonts.heading, fontSize: 10, color: palette.muted, letterSpacing: 0.3 },
+
+  statusRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  link: { fontFamily: fonts.heading, fontSize: 14, color: palette.strong },
+  linkHit: { minHeight: 32, justifyContent: "center" },
   paceRow: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
-  paceLabel: { fontSize: 14, color: colors.text, flex: 1 },
-  paceValue: { fontSize: 14, fontWeight: "600", color: colors.text },
-});
+  paceValue: { fontFamily: fonts.heading, fontSize: 14, color: palette.ink },
+
+  week: { backgroundColor: palette.card, borderRadius: radius.card, overflow: "hidden", ...outline },
+  weekNow: { backgroundColor: palette.tintSoft },
+  weekHead: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14 },
+  weekText: { gap: 3 },
+  weekBadge: { minWidth: 38, height: 38, borderRadius: 10, paddingHorizontal: 6, backgroundColor: palette.track, alignItems: "center", justifyContent: "center", ...outline },
+  weekBadgeNow: { backgroundColor: palette.strong },
+  weekBadgeText: { fontFamily: fonts.display, fontSize: 15, color: palette.ink },
+  weekTitleRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
+  weekTitle: { fontFamily: fonts.heading, fontSize: 14.5, color: palette.ink },
+  weekRight: { alignItems: "flex-end", gap: 4 },
+  weekKm: { fontFamily: fonts.display, fontSize: 15.5, color: palette.ink },
+  chevron: { fontSize: 14, color: palette.muted },
+  weekBody: { paddingHorizontal: 12, paddingBottom: 12, gap: 10 },
+}));

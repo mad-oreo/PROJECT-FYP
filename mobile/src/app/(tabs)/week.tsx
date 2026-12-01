@@ -3,14 +3,15 @@
 // whether a log is valid, what Component 3 does with it. The phone sends what the runner typed and
 // shows the reply; it adds up nothing and checks no range (only "is this text a number").
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, Switch, Text, View } from "react-native";
+import { StyleSheet, Switch, Text, View } from "react-native";
 
 import { ApiError, getWeek, postWeek, resume } from "@/api";
-import { fmtDate, fmtKm, fmtMin } from "@/format";
+import { fmtDate, fmtKm, fmtMin, fmtRange } from "@/format";
 import { RecordCard, recordKey } from "@/RecordCard";
 import { useSession } from "@/session";
+import { fonts, makeStyles, useTheme } from "@/theme";
 import type { CodeName, Entry, Meta, RecordView, WeekBody, WeekSubmitResult, WeekView } from "@/types";
-import { Card, Choice, ErrorNotice, Field, Notice, PrimaryButton, Scale, Screen, colors } from "@/ui";
+import { Card, Choice, ErrorNotice, Field, Loading, Notice, PrimaryButton, Row, Scale, Screen, SessionCard, Stat, StepFirst, StripeCard, ToggleRow } from "@/ui";
 import { useLoad } from "@/useLoad";
 
 /** Quick-fill choice "Enter it myself": the as_planned preset with every `done` off (the brief). */
@@ -81,15 +82,12 @@ export default function WeekTab() {
     // 409 "Do 2 · Plan setup first." is a prompt for the earlier step, not a failure.
     body =
       error.status === 409 ? (
-        <Card>
-          <Notice kind="warning">{error.message}</Notice>
-          <Text style={styles.small}>Open the Setup tab and build your plan first.</Text>
-        </Card>
+        <StepFirst message={error.message} hint="Open the Setup tab and build your plan first." />
       ) : (
         <ErrorNotice error={error} onRetry={reload} />
       );
   } else if (!meta || !view) {
-    body = <ActivityIndicator style={{ marginTop: 24 }} />;
+    body = <Loading />;
   } else {
     const formKey = [key, view.status, view.week?.label ?? "", view.week?.start_date ?? "", submits].join("|");
     body = (
@@ -120,7 +118,7 @@ export default function WeekTab() {
     );
   }
   return (
-    <Screen onRefresh={slug ? reload : undefined} refreshing={loading && !!data}>
+    <Screen eyebrow="Step 4 of 5 · Week" title="Log your week" onRefresh={slug ? reload : undefined} refreshing={loading && !!data}>
       {body}
     </Screen>
   );
@@ -128,36 +126,19 @@ export default function WeekTab() {
 
 // --- shared pieces ------------------------------------------------------------------------------
 
-function ToggleRow({ label, value, onValueChange }: { label: string; value: boolean; onValueChange: (v: boolean) => void }) {
-  return (
-    <View style={styles.toggle}>
-      <Text style={styles.toggleLabel}>{label}</Text>
-      <Switch value={value} onValueChange={onValueChange} accessibilityLabel={label} />
-    </View>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.stat}>
-      <Text style={styles.statLabel}>{label}</Text>
-      <Text style={styles.statValue}>{value}</Text>
-    </View>
-  );
-}
-
 /**
  * What went wrong with a submit. Status 0 (no answer, a timeout or a lost reply) does not say whether the
  * server saved the week, so Retry never sends the submit again: it reloads the week, and the runner then sees
  * what the server really holds (the next week, or the same one) and submits from a form that matches it.
  */
 function SubmitError({ error, onCheck, busy }: { error: ApiError; onCheck: () => void; busy: boolean }) {
+  const { type } = useTheme();
   const { serverUrl } = useSession();
   if (error.status === 0) {
     return (
       <>
         <Notice kind="error">{`Can't reach the PACU server at ${serverUrl}`}</Notice>
-        <Text style={styles.small}>Your entries are kept. Retry loads this week from the server again; nothing is sent twice.</Text>
+        <Text style={type.small}>Your entries are kept. Retry loads this week from the server again; nothing is sent twice.</Text>
         <PrimaryButton title="Retry" secondary busy={busy} onPress={onCheck} />
       </>
     );
@@ -201,6 +182,8 @@ type ActiveProps = {
 };
 
 function ActiveForm({ slug, meta, view, onSubmitted, onStale, reloading }: ActiveProps) {
+  const styles = useStyles();
+  const { palette, type } = useTheme();
   const week = view.week;
   const [preset, setPreset] = useState(MANUAL_CODE);
   const [rows, setRows] = useState<Row[]>(() => rowsFor(view, MANUAL_CODE));
@@ -256,68 +239,77 @@ function ActiveForm({ slug, meta, view, onSubmitted, onStale, reloading }: Activ
   return (
     <>
       {week ? (
-        <Card title={`Week ${week.label}`}>
-          <Text style={styles.small}>{`${fmtDate(week.start_date)} to ${fmtDate(week.end_date)}`}</Text>
-          <Text style={styles.line}>{`${week.phase} phase, ${week.type} week`}</Text>
+        <StripeCard style={styles.weekCard}>
+          <Text style={type.eyebrow}>{`${week.phase} phase · ${week.type} week`}</Text>
+          <View style={styles.weekTop}>
+            <Text style={styles.weekBig}>{`Week ${week.label}`}</Text>
+            <Text style={type.small}>{fmtRange(week.start_date, week.end_date)}</Text>
+          </View>
           <View style={styles.stats}>
-            <Stat label="Planned km" value={fmtKm(week.planned_km)} />
-            <Stat label="Planned time" value={fmtMin(week.planned_min)} />
-            <Stat label="Runs" value={String(week.runs)} />
+            <Stat style={styles.third} label="Planned" value={fmtKm(week.planned_km)} accent />
+            <Stat style={styles.third} label="Time" value={fmtMin(week.planned_min)} />
+            <Stat style={styles.third} label="Runs" value={String(week.runs)} />
           </View>
           {view.demo_clock_note ? (
-            <Text style={styles.small}>{view.demo_clock_note}</Text>
+            <Text style={type.small}>{view.demo_clock_note}</Text>
           ) : view.next_today ? (
-            <Text style={styles.small}>{`Submitting moves the clock to ${fmtDate(view.next_today)}.`}</Text>
+            <Text style={type.small}>{`Submitting moves the clock to ${fmtDate(view.next_today)}.`}</Text>
           ) : null}
-        </Card>
+        </StripeCard>
       ) : null}
       {view.new_plan_note ? <Notice>{view.new_plan_note}</Notice> : null}
 
-      <Card title="Your runs">
-        <Choice label="Quick fill (demo)" options={quickFill} value={preset} onChange={pick} />
-        {view.sessions.map((s, i) => {
-          const r = rows[i];
-          if (!r) return null;
-          const bad = tried && rowBad(r);
-          return (
-            <View key={s.ref} style={styles.session}>
-              <Text style={styles.sessionTitle}>{`${fmtDate(s.date)}: ${s.title}`}</Text>
-              <Text style={styles.small}>{`Planned ${fmtMin(s.planned_min)}, ${fmtKm(s.planned_km)}`}</Text>
-              <ToggleRow label="Done" value={r.done} onValueChange={(v) => setRow(i, { done: v })} />
-              {r.done ? (
-                <View style={styles.inputs}>
-                  <View style={styles.inputCell}>
-                    <Field label="Minutes" kind="decimal" value={r.minutes} onChangeText={(t) => setRow(i, { minutes: t })} error={bad && isBad(parseNum(r.minutes)) ? "Enter a number." : undefined} />
-                  </View>
-                  <View style={styles.inputCell}>
-                    <Field label="RPE" kind="integer" value={r.rpe} onChangeText={(t) => setRow(i, { rpe: t })} error={bad && isBad(parseNum(r.rpe)) ? "Enter a number." : undefined} />
-                  </View>
-                  <View style={styles.inputCell}>
-                    <Field label="km" kind="decimal" value={r.km} onChangeText={(t) => setRow(i, { km: t })} error={bad && isBad(parseNum(r.km)) ? "Enter a number." : undefined} />
-                  </View>
-                </View>
-              ) : null}
-            </View>
-          );
-        })}
+      <Card title="Quick fill" aside="demo">
+        <Choice options={quickFill} value={preset} onChange={pick} />
       </Card>
+
+      <Text style={[type.cardTitle, styles.sectionTitle]}>Your runs</Text>
+      {view.sessions.map((s, i) => {
+        const r = rows[i];
+        if (!r) return null;
+        const bad = tried && rowBad(r);
+        return (
+          <SessionCard
+            key={s.ref}
+            date={s.date}
+            title={s.title}
+            detail={`Planned ${fmtMin(s.planned_min)} · ${fmtKm(s.planned_km)}`}
+            zone={s.zone}
+            right={
+              <View style={styles.doneBox}>
+                <Text style={[styles.doneText, r.done && { color: palette.strong }]}>{r.done ? "Done" : "Not done"}</Text>
+                <Switch
+                  value={r.done}
+                  onValueChange={(v) => setRow(i, { done: v })}
+                  accessibilityLabel={`Done: ${s.title}, ${fmtDate(s.date)}`}
+                  trackColor={{ false: palette.line, true: palette.strong }}
+                  thumbColor={palette.white}
+                  ios_backgroundColor={palette.line}
+                />
+              </View>
+            }
+          >
+            {r.done ? (
+              <Row>
+                <Field label="Minutes" unit="min" kind="decimal" value={r.minutes} onChangeText={(t) => setRow(i, { minutes: t })} error={bad && isBad(parseNum(r.minutes)) ? "Enter a number." : undefined} />
+                <Field label="RPE" kind="integer" value={r.rpe} onChangeText={(t) => setRow(i, { rpe: t })} error={bad && isBad(parseNum(r.rpe)) ? "Enter a number." : undefined} />
+                <Field label="Distance" unit="km" kind="decimal" value={r.km} onChangeText={(t) => setRow(i, { km: t })} error={bad && isBad(parseNum(r.km)) ? "Enter a number." : undefined} />
+              </Row>
+            ) : null}
+          </SessionCard>
+        );
+      })}
 
       <Card title="Extra run">
         <ToggleRow label="Add an extra run that was not in the plan" value={extraOn} onValueChange={setExtraOn} />
         {extraOn ? (
           <>
             <Field label="Date" value={exDate} onChangeText={setExDate} placeholder="YYYY-MM-DD" />
-            <View style={styles.inputs}>
-              <View style={styles.inputCell}>
-                <Field label="Minutes" kind="decimal" value={exMin} onChangeText={setExMin} error={tried && (extraNum(exMin) === null || isBad(extraNum(exMin))) ? "Enter a number." : undefined} />
-              </View>
-              <View style={styles.inputCell}>
-                <Field label="RPE" kind="integer" value={exRpe} onChangeText={setExRpe} error={tried && (extraNum(exRpe) === null || isBad(extraNum(exRpe))) ? "Enter a number." : undefined} />
-              </View>
-              <View style={styles.inputCell}>
-                <Field label="km" kind="decimal" value={exKm} onChangeText={setExKm} error={tried && (extraNum(exKm) === null || isBad(extraNum(exKm))) ? "Enter a number." : undefined} />
-              </View>
-            </View>
+            <Row>
+              <Field label="Minutes" unit="min" kind="decimal" value={exMin} onChangeText={setExMin} error={tried && (extraNum(exMin) === null || isBad(extraNum(exMin))) ? "Enter a number." : undefined} />
+              <Field label="RPE" kind="integer" value={exRpe} onChangeText={setExRpe} error={tried && (extraNum(exRpe) === null || isBad(extraNum(exRpe))) ? "Enter a number." : undefined} />
+              <Field label="Distance" unit="km" kind="decimal" value={exKm} onChangeText={setExKm} error={tried && (extraNum(exKm) === null || isBad(extraNum(exKm))) ? "Enter a number." : undefined} />
+            </Row>
           </>
         ) : null}
       </Card>
@@ -336,7 +328,7 @@ function ActiveForm({ slug, meta, view, onSubmitted, onStale, reloading }: Activ
           />
         ) : null}
         {tried && blocked ? <Notice kind="warning">Check the numbers marked above.</Notice> : null}
-        <PrimaryButton title="Submit this week" onPress={submit} busy={reloading} />
+        <PrimaryButton title="Submit this week" onPress={submit} busy={reloading} arrow />
       </Card>
     </>
   );
@@ -355,6 +347,7 @@ type PausedProps = {
 };
 
 function PausedView({ slug, meta, view, onSubmitted, onResumed, onStale, reloading }: PausedProps) {
+  const { type } = useTheme();
   const [answers, setAnswers] = useState<number[]>(() => meta.recovery_questions.map(() => meta.default_recovery_answer));
   const [pain, setPain] = useState(STILL_PAIN_DEFAULT);
   const [resumeError, setResumeError] = useState<ApiError | null>(null);
@@ -406,7 +399,7 @@ function PausedView({ slug, meta, view, onSubmitted, onResumed, onStale, reloadi
       </Card>
       {view.week ? (
         <Card title="Still not running?">
-          {view.rest_week_note ? <Text style={styles.line}>{view.rest_week_note}</Text> : null}
+          {view.rest_week_note ? <Text style={type.body}>{view.rest_week_note}</Text> : null}
           <CheckIn meta={meta} answers={answers} setAnswers={setAnswers} />
           <ToggleRow label={STILL_PAIN_TEXT} value={pain} onValueChange={setPain} />
           {restError ? (
@@ -426,17 +419,13 @@ function PausedView({ slug, meta, view, onSubmitted, onResumed, onStale, reloadi
   );
 }
 
-const styles = StyleSheet.create({
-  small: { fontSize: 12, lineHeight: 17, color: colors.muted },
-  line: { fontSize: 14, lineHeight: 20, color: colors.text },
-  stats: { flexDirection: "row", flexWrap: "wrap", gap: 16 },
-  stat: { gap: 1 },
-  statLabel: { fontSize: 12, color: colors.muted },
-  statValue: { fontSize: 17, fontWeight: "700", color: colors.text },
-  toggle: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  toggleLabel: { flex: 1, fontSize: 14, fontWeight: "600", color: colors.text },
-  session: { gap: 6, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border },
-  sessionTitle: { fontSize: 15, fontWeight: "700", color: colors.text },
-  inputs: { flexDirection: "row", gap: 8 },
-  inputCell: { flex: 1 },
-});
+const useStyles = makeStyles(({ palette }) => ({
+  weekCard: { gap: 12 },
+  weekTop: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 8, flexWrap: "wrap" },
+  weekBig: { fontFamily: fonts.display, fontSize: 28, lineHeight: 32, letterSpacing: -0.6, color: palette.ink },
+  stats: { flexDirection: "row", gap: 10, paddingTop: 12, borderTopWidth: 1, borderTopColor: palette.line },
+  third: { flex: 1 },
+  sectionTitle: { marginTop: 6, paddingHorizontal: 2 },
+  doneBox: { alignItems: "center", gap: 2 },
+  doneText: { fontFamily: fonts.heading, fontSize: 11, color: palette.muted },
+}));

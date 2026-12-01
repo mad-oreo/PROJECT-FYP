@@ -1,10 +1,9 @@
-import { router } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
-import { Pressable, Text } from "react-native";
+import { Text, View } from "react-native";
 
-import { colors } from "@/ui";
+import { fonts, useTheme } from "@/theme";
 
-// The five steps, in order. Settings opens from the header icon.
+// The five steps, in order. Each screen draws its own header (logo, title, settings button).
 const STEPS = [
   { name: "index", title: "Predict" },
   { name: "setup", title: "Setup" },
@@ -13,30 +12,49 @@ const STEPS = [
   { name: "adapt", title: "Adapt" },
 ] as const;
 
-function SettingsButton() {
+/** The step number in a rounded square: filled teal when the tab is open. */
+function StepIcon({ n, focused }: { n: number; focused: boolean }) {
+  const { palette } = useTheme();
   return (
-    <Pressable
-      onPress={() => router.push("/settings")}
-      accessibilityRole="button"
-      accessibilityLabel="Settings"
-      hitSlop={10}
-      style={{ paddingHorizontal: 16 }}
+    <View
+      style={{
+        width: 24,
+        height: 24,
+        borderRadius: 7,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: focused ? palette.strong : palette.track,
+      }}
     >
-      <Text style={{ fontSize: 22, color: colors.text }}>{"⚙"}</Text>
-    </Pressable>
+      <Text style={{ fontFamily: fonts.display, fontSize: 13, color: focused ? palette.onStrong : palette.inkSoft }}>{n}</Text>
+    </View>
   );
 }
 
 export default function TabsLayout() {
+  const { palette } = useTheme();
   return (
-    <Tabs screenOptions={{ headerRight: () => <SettingsButton />, tabBarActiveTintColor: colors.primary }}>
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: palette.strong,
+        tabBarInactiveTintColor: palette.muted,
+        tabBarLabelStyle: { fontFamily: fonts.heading, fontSize: 11, lineHeight: 15 },
+        tabBarStyle: {
+          backgroundColor: palette.card,
+          borderTopWidth: 1.5,
+          borderTopColor: palette.outlineColor,
+        },
+        sceneStyle: { backgroundColor: palette.bg },
+      }}
+    >
       {STEPS.map((s, i) => (
         <Tabs.Screen
           key={s.name}
           name={s.name}
           options={{
             title: s.title,
-            tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 16, fontWeight: "700" }}>{i + 1}</Text>,
+            tabBarIcon: ({ focused }) => <StepIcon n={i + 1} focused={focused} />,
           }}
         />
       ))}

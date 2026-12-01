@@ -28,6 +28,29 @@ export function fmtDate(iso: string): string {
   return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
 
+/** "2027-01-12" -> { dow: "TUE", day: "12" } for the day column of a session card. */
+export function fmtDayParts(iso: string): { dow: string; day: string } {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!m) return { dow: "", day: iso };
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return { dow: DAYS[d.getDay()].toUpperCase(), day: String(d.getDate()) };
+}
+
+/** "2027-01-12", "2027-01-18" -> "12 - 18 Jan" (or "29 Jan - 4 Feb"). */
+export function fmtRange(startIso: string, endIso: string): string {
+  const a = /^(\d{4})-(\d{2})-(\d{2})/.exec(startIso);
+  const b = /^(\d{4})-(\d{2})-(\d{2})/.exec(endIso);
+  if (!a || !b) return `${startIso} - ${endIso}`;
+  const ma = MONTHS[Number(a[2]) - 1];
+  const mb = MONTHS[Number(b[2]) - 1];
+  return ma === mb ? `${Number(a[3])} - ${Number(b[3])} ${mb}` : `${Number(a[3])} ${ma} - ${Number(b[3])} ${mb}`;
+}
+
+/** "build" -> "Build". */
+export function capitalize(s: string): string {
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+}
+
 /** 9.333 -> "9.3 km". */
 export function fmtKm(km: number): string {
   return Number.isFinite(km) ? `${km.toFixed(1)} km` : DASH;
