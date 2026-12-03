@@ -16,7 +16,7 @@ from components.component2.models import PlanInputs
 from components.component2.serialize import inputs_from_dict, parse_duration
 
 PERSONA_DIR = Path(__file__).resolve().parent
-RIEGEL_EXPONENT = 1.06
+RIEGEL_EXPONENT = 1.06  # OWN DESIGN (P-2): conventional default; 5K -> M at 1.06 is optimistic (ASSUMPTIONS.md)
 
 
 def riegel_fill(t5k_s: float) -> dict[str, float]:

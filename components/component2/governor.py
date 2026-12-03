@@ -153,17 +153,38 @@ def _g3_long_run(week: Week, cfg: Any) -> None:
                                               "the difference moved to the easy runs (G3).")
 
 
-def govern_week(week: Week, previous_loads: Sequence[float], config: Any) -> Week:
+def _intensity_first(week: Week, over: Any) -> int:
+    """Component 3 option (OWN DESIGN, B-27): while the week is over the ACWR cap,
+    convert its latest hard session to an easy run (week km kept, re-split with S3)
+    before any volume is scaled. Returns the number of sessions converted."""
+    n = 0
+    while over() and week.hard_sessions:
+        target = week.km
+        s = max(week.hard_sessions, key=lambda x: x.date)
+        convert_to_easy(s, week.ctx, strides=0, code="G2_INTENSITY_FIRST",
+                        message="Converted to an easy run: the week was above the ACWR cap, so intensity is "
+                                "removed before volume (Component 3, B-27).", rules=("G2", "C3:B-27"))
+        split_easy(week, target, week.ctx)
+        refresh_week(week, week.ctx.cfg)
+        n += 1
+    return n
+
+
+def govern_week(week: Week, previous_loads: Sequence[float], config: Any,
+                intensity_first: bool = False) -> Week:
     """G1-G3 on a single week (G5: Component 3's targets must pass through this).
 
     previous_loads: earlier weeks' actual loads, oldest first, padded at the front
     with G6 baseline loads so at least 4 are present. Modifies and returns ``week``.
+    intensity_first (Component 3 only, B-27; False = Component 2 as designed): when the
+    week is over the cap, convert hard sessions to easy runs before scaling volume.
     """
     cfg = config
     chronic = chronic_load(previous_loads, cfg)
     refresh_week(week, cfg)
     week.chronic_load = chronic
-    week.governor = {"fired": False, "factor": 1.0, "iterations": 0}
+    # load_before: the week's load before any G2 cut (Component 3 logs the pre-governor ACWR)
+    week.governor = {"fired": False, "factor": 1.0, "iterations": 0, "load_before": week.load}
     week.add_trace("G1", "G4")
     cap, tol = cfg.ACWR_CAP, cfg.ACWR_TOLERANCE
 
@@ -176,6 +197,15 @@ def govern_week(week: Week, previous_loads: Sequence[float], config: Any) -> Wee
 
     acwr_before = week.load / chronic
     factor, iterations = 1.0, 0
+    converted = _intensity_first(week, over) if intensity_first else 0
+    if converted and not over():
+        week.acwr = week.load / chronic
+        week.governor = {"fired": True, "factor": 1.0, "iterations": 0,
+                         "load_before": week.governor["load_before"], "hard_converted": converted}
+        week.add_trace("G2", "C3:B-27")
+        week.add_note("G2", f"ACWR was {acwr_before:.3f} (> {cap}); {converted} hard session(s) made easy, "
+                            f"volume kept, ACWR now {week.acwr:.3f} (G2, B-27).")
+        return week
 
     def scale_loop() -> None:
         nonlocal factor, iterations
@@ -206,7 +236,11 @@ def govern_week(week: Week, previous_loads: Sequence[float], config: Any) -> Wee
         raise RuntimeError(f"Week {week.label}: governor could not bring ACWR to {cap}.")
 
     week.acwr = week.load / chronic
-    week.governor = {"fired": True, "factor": factor, "iterations": iterations}
+    week.governor = {"fired": True, "factor": factor, "iterations": iterations,
+                     "load_before": week.governor["load_before"]}
+    if converted:
+        week.governor["hard_converted"] = converted
+        week.add_trace("C3:B-27")
     week.add_trace("G2", "G3", "A-42", "A-48")
     week.add_note("G2", f"ACWR was {acwr_before:.3f} (> {cap}); the week was cut by factor {factor:.3f} "
                         f"to ACWR {week.acwr:.3f} (G2).")

@@ -1,7 +1,13 @@
 """
+SUPERSEDED (June 2026 prototype). Not part of PACU as built: it runs the old
+src/component_* code (a random forest on generated data with VO2max as an input, and a
+Mamdani fuzzy capacity engine), all of which was dropped (fuzzy logic: decision D9).
+Use scripts/full_pipeline_demo.py or the Streamlit app (app/streamlit_app.py) instead.
+
 Half Marathon - Full 12-Week Training Plan Generator
 Run from the project root: python half_marathon_plan.py
 """
+print("SUPERSEDED June 2026 prototype (fuzzy logic, VO2max input); see scripts/full_pipeline_demo.py")
 
 from src.component_1_prediction.predictor  import train_model, predict_marathon_time
 from src.component_1_prediction.conversion  import convert_all_distances

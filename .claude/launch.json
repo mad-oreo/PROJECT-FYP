@@ -1,0 +1,32 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "pacu-app",
+      "runtimeExecutable": "C:\\Users\\Ahmad Naji\\anaconda3\\python.exe",
+      "runtimeArgs": ["-m", "streamlit", "run", "app/streamlit_app.py", "--server.headless", "true", "--server.port", "8501", "--browser.gatherUsageStats", "false"],
+      "port": 8501
+    },
+    {
+      "name": "pacu-app-8503",
+      "runtimeExecutable": "C:\\Users\\Ahmad Naji\\anaconda3\\python.exe",
+      "runtimeArgs": ["-m", "streamlit", "run", "app/streamlit_app.py", "--server.headless", "true", "--server.port", "8503", "--browser.gatherUsageStats", "false"],
+      "port": 8503,
+      "autoPort": false
+    },
+    {
+      "name": "pacu-api",
+      "runtimeExecutable": "C:\\Users\\Ahmad Naji\\anaconda3\\python.exe",
+      "runtimeArgs": ["-m", "uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"],
+      "port": 8000,
+      "autoPort": false
+    },
+    {
+      "name": "pacu-web",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["mobile/node_modules/expo/bin/cli", "start", "mobile", "--port", "8082"],
+      "port": 8082,
+      "autoPort": false
+    }
+  ]
+}

@@ -1,0 +1,159 @@
+// App-wide state: which server, which runner, the static lists (meta) and a refresh counter.
+// The server URL and the runner slug persist in AsyncStorage.
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, View } from "react-native";
+
+import { ApiError, getMeta, getRunner, normalizeUrl, setBaseUrl } from "./api";
+import type { Meta, RunnerView } from "./types";
+
+/** The Windows Mobile Hotspot gateway: the laptop's address as seen from a phone joined to its hotspot. */
+export const DEFAULT_SERVER_URL = "http://192.168.137.1:8000";
+
+const KEY_URL = "pacu.serverUrl";
+const KEY_SLUG = "pacu.slug";
+
+export type SessionValue = {
+  serverUrl: string;
+  setServerUrl: (url: string) => void;
+  slug: string | null;
+  setSlug: (slug: string | null) => void;
+  /** Static lists and limits from GET /meta; null until loaded or while the server is unreachable. */
+  meta: Meta | null;
+  metaError: ApiError | null;
+  /** Fetch meta again (after a failed load or a changed server). */
+  reloadMeta: () => void;
+  /** The selected runner (name and demo-clock date for the screen header); null when none is selected. */
+  runner: RunnerView | null;
+  /** Add this to an effect's dependencies: it changes after bump(), so every tab fetches again. */
+  refreshKey: number;
+  /** Call after a submit (prediction, plan, week, resume) so every tab refetches. */
+  bump: () => void;
+};
+
+const SessionContext = createContext<SessionValue | null>(null);
+
+async function readStored(key: string): Promise<string | null> {
+  try {
+    return await AsyncStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+async function writeStored(key: string, value: string | null): Promise<void> {
+  try {
+    if (value === null) await AsyncStorage.removeItem(key);
+    else await AsyncStorage.setItem(key, value);
+  } catch {
+    // Persisting is a convenience: the app still works for this run.
+  }
+}
+
+export function SessionProvider({ children }: { children: React.ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [serverUrl, setServerUrlState] = useState(DEFAULT_SERVER_URL);
+  const [slug, setSlugState] = useState<string | null>(null);
+  const [meta, setMeta] = useState<Meta | null>(null);
+  const [metaError, setMetaError] = useState<ApiError | null>(null);
+  const [metaKey, setMetaKey] = useState(0);
+  const [runner, setRunner] = useState<RunnerView | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const [url, stored] = await Promise.all([readStored(KEY_URL), readStored(KEY_SLUG)]);
+      if (cancelled) return;
+      const start = normalizeUrl(url ?? "") || DEFAULT_SERVER_URL;
+      setBaseUrl(start);
+      setServerUrlState(start);
+      setSlugState(stored || null);
+      setReady(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const setServerUrl = useCallback((url: string) => {
+    const next = normalizeUrl(url) || DEFAULT_SERVER_URL;
+    setBaseUrl(next); // before any re-render fetches
+    setServerUrlState(next);
+    void writeStored(KEY_URL, next);
+  }, []);
+
+  const setSlug = useCallback((next: string | null) => {
+    setSlugState(next);
+    setRunner(null);
+    void writeStored(KEY_SLUG, next);
+  }, []);
+
+  const bump = useCallback(() => setRefreshKey((k) => k + 1), []);
+  const reloadMeta = useCallback(() => setMetaKey((k) => k + 1), []);
+
+  // meta: on start, after a server change, and on reloadMeta()
+  useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+    setMetaError(null);
+    getMeta().then(
+      (m) => {
+        if (!cancelled) setMeta(m);
+      },
+      (e: unknown) => {
+        if (cancelled) return;
+        setMeta(null);
+        setMetaError(e instanceof ApiError ? e : new ApiError(0, String(e)));
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, serverUrl, metaKey]);
+
+  // runner: the header shows its name and demo-clock date; refetched after every bump()
+  useEffect(() => {
+    if (!ready || !slug) {
+      setRunner(null);
+      return;
+    }
+    let cancelled = false;
+    getRunner(slug).then(
+      (r) => {
+        if (!cancelled) setRunner(r);
+      },
+      (e: unknown) => {
+        if (cancelled) return;
+        setRunner(null);
+        if (e instanceof ApiError && e.status === 404) {
+          setSlugState(null); // the saved runner no longer exists on this server
+          void writeStored(KEY_SLUG, null);
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, slug, serverUrl, refreshKey]);
+
+  const value = useMemo<SessionValue>(
+    () => ({ serverUrl, setServerUrl, slug, setSlug, meta, metaError, reloadMeta, runner, refreshKey, bump }),
+    [serverUrl, setServerUrl, slug, setSlug, meta, metaError, reloadMeta, runner, refreshKey, bump],
+  );
+
+  if (!ready) {
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+        <ActivityIndicator />
+      </View>
+    );
+  }
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
+
+export function useSession(): SessionValue {
+  const v = useContext(SessionContext);
+  if (!v) throw new Error("useSession must be used inside <SessionProvider>");
+  return v;
+}

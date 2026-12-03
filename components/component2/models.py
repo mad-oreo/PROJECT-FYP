@@ -188,6 +188,11 @@ class WeekSpec:
     long_run_weekday: int
     hard_paused: bool = False  # A-9 injury flag
     s2_transition: bool = False  # A-26 first re-laid week after a long-run day change
+    # Component 3 hooks (Section 7.2). Kept on the spec so they survive every rebuild.
+    # Empty / False unless Component 3 changed the week, so Component 2 output is unchanged.
+    hard_stripped: bool = False  # C3 B-5: hard sessions removed, volume kept
+    c3_rules: list[str] = field(default_factory=list)  # e.g. "C3:K1", copied into Week.rule_trace
+    c3_notes: list[Message] = field(default_factory=list)  # copied into Week.notes
 
 
 @dataclass

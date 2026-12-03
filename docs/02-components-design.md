@@ -20,27 +20,35 @@ distances (5K, 10K, 21.1K, 42.2K).
   `medal_outcome`. See `docs/06-data-dictionary.md`.
 - **Redundancy:** `weekly_mileage_km` and `weekly_mileage_miles` are the same
   quantity — keep one.
-- **Strong legitimate predictors:** `personal_best_minutes`, `vo2_max`,
-  `weekly_mileage_km`, `long_run_distance_km`, experience.
+- **Strong legitimate predictors:** `personal_best_minutes`, `weekly_mileage_km`,
+  `long_run_distance_km`, experience. `vo2_max` is in the data but adds almost nothing
+  once these are known (CV MAE 11.13 → 11.12, `results/feature_headroom.md`), and a runner
+  cannot self-report it, so it is not a model input.
 
-**Cross-distance conversion — [OPEN decision].** The dataset is marathon-only, so a
-marathon prediction must be converted to the other distances. Two candidates:
-- **Dash generalised approach** (`Win_Your_Race_Goal_...md`) — a generalised
-  prediction-of-finish-time method.
-- **Power-law baseline** (e.g. Riegel-style time–distance scaling) as the simpler
-  fallback.
-Decision still needs to be locked. Whichever is chosen, document the formula and
-its source precisely.
+**Cross-distance conversion — decided 21 Nov 2026 (D7).** The dataset is
+marathon-only, so a marathon prediction is converted to the other distances with
+Riegel's power law, T2 = T1 × (D2 / D1)^1.06 (`src/riegel.py`). Form: Riegel (1981),
+Table 1, p. 286. Exponent 1.06: conventional default, own-design item P-2 (Riegel's own
+world-class value is 1.08). Limitation: Vickers & Vertosick (2016) found it too fast
+for recreational marathons. Dash (2024) was the other candidate but needs each
+runner's full running log, which PACU does not have. Details: `docs/03` D7,
+`ASSUMPTIONS.md` P-2.
+
+**Personal best from any distance (P-3, 25 Nov 2026).** In the app the personal best can
+be a 5K, 10K, half-marathon or marathon time. A non-marathon time is converted to a
+marathon equivalent with the same Riegel 1.06 before it goes into the model, because the
+model was trained on marathon personal bests only. This is the direction Vickers &
+Vertosick (2016) found too fast, so such predictions lean optimistic; it does not count as
+a marathon finish for P-1. Details: `ASSUMPTIONS.md` P-3.
 
 **Honesty note:** because data is synthetic and marathon-only, frame this component
 as a **methodological pipeline demonstration**, not a real-world accuracy claim.
 
-### [OPEN] Inference-time feature gap
-The model trains on a rich 41-column feature set, but a real user can only enter a
-handful of markers (e.g. easy pace, HR). Decide explicitly how the deployed
-predictor handles the features a user won't supply — a reduced-feature model,
-sensible defaults/imputation, or a documented "demo uses full features" caveat.
-This gap should be named in the thesis, not hidden.
+### [RESOLVED] Inference-time feature gap
+Resolved by training the model on only the 11 inputs a runner can type in (10 required
+plus an optional personal best; `src/pipeline.py`). The 21 extra dataset columns,
+VO2max included, improve CV MAE by at most 0.15 min (`results/feature_headroom.md`), so
+nothing measurable is lost. Easy pace is not a model input; it goes to Component 2.
 
 ---
 
@@ -120,13 +128,17 @@ crisp rules C1–C4. Fuzzy smoothing of the band edges is future work only.
 **Stretch / future work:** a **Differential Evolution** controller (demoted).
 
 ### Load currency
+- **Adherence is measured in minutes** (B-12, Nov 2026): compliance = logged minutes ÷
+  planned minutes; this is the signal the K rules act on. Reason: Component 2 plans load
+  with midpoint RPE (e.g. Z2 = 3.5) but runners log whole numbers, so comparing loads would
+  read a perfect runner as about 12% under plan.
 - **session-RPE** = Borg CR10 rating × session duration in minutes, summed across
-  the week into **arbitrary units (AU)**. This is the load signal the controller
-  acts on.
+  the week into **arbitrary units (AU)**. It is used only for the ACWR safety history
+  (M9, H1, H2).
 
 ### Control logic
-- Each week, the controller compares logged load against the plan and outputs a
-  scaling signal for the next week.
+- Each week, the controller compares logged minutes against the plan and outputs a
+  scaling signal for the next week (K1: f = 1 + 0.5 e, only when e < -0.10).
 - **Adjustment polarity: easing.** Skipping sessions → an **easier** next week.
   **[Naji's own design]** — this is deliberately *different* from Connor et al.'s
   *make-up* polarity (where missed load is added back). The choice of polarity and
@@ -149,7 +161,41 @@ crisp rules C1–C4. Fuzzy smoothing of the band edges is future work only.
 - `govern_week` (every Component 3 target passes the ACWR governor), `make_recovery_week`
   (when the weekly recovery score is Low, 3–7), `change_long_run_day`,
   `clear_injury_flag`. See `README.md`.
+- Added for Component 3 (Nov 2026, Component 3 brief Section 7.2): `scale_week` (K1 and
+  catch_up), `cap_week_level` (K4), `advance_progression` (U1), `regovern_from` (H2),
+  `strip_hard_sessions` (B-5). See `ASSUMPTIONS.md`, "Component 2 additions made for
+  Component 3".
 
 ### Deferred justification
 - The specific **K gain value** and the **ACWR ceiling rationale** are justified in
   **Chapter 4**, not Chapter 3.
+
+---
+
+## Heat Engine (W rules) — `components/heat/` (D11)
+
+A separate rule-based layer that turns weather into training advice. It never edits the plan and is
+not an input to the ML model. Brief: `..\Claude outputs\heat-engine-claude-code-prompt.md`; own-design
+items E-1 to E-11 in `ASSUMPTIONS.md`; numbers in `components/heat/config.py`.
+
+- **Weather (W1-W3).** Location = log location, else home (rounded to 1 decimal, E-1). Hourly
+  temperature, humidity, dew point, 10 m wind, global radiation and pressure from Open-Meteo
+  (forecast API for real dates; Historical API for replayed demo dates; recorded fixtures for tests).
+  WBGT per hour by the Liljegren method via pywbgt 3.0.7 (never a simplified WBGT).
+- **Levels (W4).** L1 < 21, L2 21-<25, L3 25-<28, L4 28-<31, L5 >= 31 C WBGT.
+- **Session window (W5).** Time-weighted mean WBGT over the planned minutes; level from the hottest hour (E-3).
+- **Baseline (W6).** Median WBGT at home at the usual run time over the 30 days before the plan (E-4).
+- **Advice (W7-W11).** L1-L3: paces slowed by `1 + 0.010 x max(0, WBGT_mean - baseline)` (E-5, E-6).
+  L4+: effort mode (RPE range from Component 2, no pace, E-7). Best start time 05:00-21:00 if at least
+  1 C cooler (W9, E-8). L4+: safety swaps (move, treadmill, easy run of the same minutes for a HARD
+  session; at L5 rest and `HEAT_DANGER`), always keeping the planned minutes (E-9). Treadmill = no advice.
+- **Logs (W12).** Each done outdoor log gets a `WeatherSnapshot` (WBGT mean, level, temperature, RH,
+  source). Weather never changes compliance.
+- **Component 3 (W13, only when `HEAT_ENABLED`).** If N1 (easy runs too hard) fires on a run at L3+, the
+  message mentions heat; a hot M5 failure adds `HARD_RPE_HIGH_IN_HEAT`. No change to M, R, K, U or H (E-10).
+- **Modes.** `live`, `replay` (app default: demo dates outside the live window replay real weather from
+  the same month and day of the most recent past year, labelled; E-11), `fixture` (tests, evaluation).
+- **Evidence.** `scripts/heat_evaluation.py` -> `reports/heat_evaluation.md` (EV1-EV6); fixtures
+  recorded once by `scripts/record_weather_fixtures.py` (KL 92 days, Cameron Highlands 30 days).
+- **Data note.** The forecast API's stored past for KL only reached back to 7 Sep 2026 (about 75 days,
+  not the documented 92), so the fixtures come from the Historical API.

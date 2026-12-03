@@ -32,11 +32,14 @@ against the file — check before citing; **[FLAG]** = has an open issue (see be
 |---|---|---|---|
 | `Quantitative_Analysis_of_92_12_Week.md` | Knopp et al. (2024), *Sports Medicine – Open* | Five-zone intensity model; volume/intensity benchmarks for recreational plans | **[READ]** [FLAG] |
 | `A_reinforcement_learning_-_enabled_system_for_personalised.md` | Zhou & Zhou (2025) | Source for ACWR 1.5 cap; RL-enabled personalised training (context) | **[READ]** |
-| `Adaptive_Athlete_Training_Plan_Generation.md` | Connor et al. (2022) *(verify)* | Closed-loop controller **architecture** for Component 3 | **[VERIFY]** |
+| `Adaptive_Athlete_Training_Plan_Generation.md` | Connor, Beato & O'Neill (2022), *Journal of Science and Medicine in Sport*, 25, 351-355 (authors, journal and pages checked against the corpus file header, 21 Nov 2026) | Closed-loop controller **architecture** for Component 3; catch-up baseline; noise model (Gaussian, SD = 50% of session load); 30 simulations; RMSE and PΔv; load in any unit. Context is team sport, not distance running: say so in the thesis | Verified (bibliographic details) |
 | `DDPG-LSTM_Framework_for_Personalized_Athlete_Training_Plan.md` | Wu, J. (2025), *Informatica* 49 | DDPG-LSTM — **scoped out**; future work / related work | **[READ]** |
 | `gradient_boost_paper1.md`, `Using_ML_to_support_marathon_runners.md` | Smyth et al. (2022) | Six ML algos, Gradient Boosting best; ACWR disruption risk + CBR plan rec | **[READ]** [CH2] |
 | `Running_Pace_Adjustment_..._Fuzzy_Logic_and_Machine_Learning.md` | Dziomdziora & Taibi (2022) *(verify)* | Precedent for **fuzzy logic** in training (technique only) | **[VERIFY]** |
-| `Win_Your_Race_Goal_..._Prediction_of.md` | Dash (2024) *(verify)* | Cross-distance conversion candidate (generalised approach) | **[VERIFY]** |
+| `Win_Your_Race_Goal_..._Prediction_of.md` | Dash, S. (2024), *Sports Medicine International Open*, 8, DOI 10.1055/a-2401-6234 (checked against the corpus file header, 21 Nov 2026) | Was a cross-distance conversion candidate; dropped (D7): LSTM on full running logs of 15 runners. Related work only | **[READ]** (bibliographic details) |
+| `A_simple_relationship_for_predicting_marathon.md` (articles: Tanda) | Tanda (2022) per the proposal | The proposal cited "Riegel, 1981 as cited in Tanda, 2022". **Replaced** by the primary Riegel (1981) citation below | Secondary route no longer needed |
+| *(PDF, not in corpus; read 21 Nov 2026 from a scanned copy, rrtc.net/Articles/ARHE.pdf)* | Riegel (1981), *American Scientist*, 69(3), 285–290 | Power-law form t = a·x^b (Table 1, p. 286); endurance range 3.5–230 min (p. 285); world-class runners b = 1.08, men 1.07732, women 1.08283; men 40–70 (age-group records) 1.05–1.06 (p. 286 text, Table 1; Fig. 3, p. 288). **1.06 is not Riegel's general value** — do not write "Riegel's exponent of 1.06" | **[READ]** |
+| *(open access, read 21 Nov 2026 at link.springer.com)* | Vickers & Vertosick (2016), *BMC Sports Science, Medicine and Rehabilitation*, 8, Article 26 | N = 2,303 recreational runners (internet survey). Riegel well calibrated up to the half marathon, marathon ≥ 10 min too fast for about half of runners (Abstract; Results, Table 4, Fig. 2c); used k = 1.07, sensitivity 1.06/1.08, 1.08 "improved estimates slightly" (Methods; Results); reports Runner's World calculator uses 1.06 (Methods, ref. 1). Note: it calls Riegel's 40–70 group "recreational", but Riegel's figures are age-group records | **[READ]** |
 | `Analysis_of_Training_Optimization_..._Genetic_Algorithm.md` | Feng et al. (2024) — AH-GA | Related work (GA-based training optimisation) | **[CH2]** [FLAG] |
 | `A_fitness_training_optimization_..._heart_rate_prediction_under.md` | Zhu et al. (2022), *Methods* | HR-zone prediction via LSTM (related work) | **[READ]** [CH2] |
 | `Scientific_Programming_-_2022_-_Zhou_-_Sports_Achievement_Prediction...` | Zhou (2022) | DNN beats regression/grey models for sports prediction (related work) | **[CH2]** |
@@ -159,6 +162,52 @@ is not implemented.
 
 **Secondary only (never in the reference list):** Bosquet et al. (2007), Midgley et
 al. (2007) and Boullosa et al. (2020), each cited as "as cited in Knopp et al. (2024)".
+
+## References for the cross-distance conversion (APA 7, verified 21 Nov 2026)
+
+- Riegel, P. S. (1981). Athletic records and human endurance: A time-vs.-distance equation describing world-record performances may be used to compare the relative endurance capabilities of various groups of people. *American Scientist, 69*(3), 285–290.
+- Vickers, A. J., & Vertosick, E. A. (2016). An empirical study of race times in recreational endurance runners. *BMC Sports Science, Medicine and Rehabilitation, 8*, Article 26. https://doi.org/10.1186/s13102-016-0052-y
+- Dash, S. (2024). Win your race goal: A generalized approach to prediction of running performance. *Sports Medicine International Open, 8*. https://doi.org/10.1055/a-2401-6234 (related work only)
+
+Not cited: Riegel's 1977 *Runner's World* article (not located; Wikipedia is not a source).
+
+## Heat Engine sources (brief Section 11) — read 21 Nov 2026
+
+All read from the PDFs / screenshot in `new articles/`. Page numbers are the journal's printed pages
+unless the paper uses article numbers. Status: **[READ]** = the claim is in the paper at that location;
+**[FLAG]** = read, but the brief's use needs a correction.
+
+| Use in the Heat Engine | Source | What it supports (location) | Status |
+|---|---|---|---|
+| W4 cut-offs 21 / 25 / 28 / 31 C and labels | Japan Ministry of the Environment, heat-illness WBGT guide (screenshot `Screenshot 2026-11-21 150320.png`) | < 21 Almost safe, 21-25 Caution, 25-28 Warning, 28-31 Severe Warning, >= 31 Danger, and "above 28 ... endurance races should be avoided" (also supports E-7) | **[FLAG]** content matches exactly; the screenshot has no source line: record the page URL and retrieval date, and confirm the Japan Sports Association (2019) attribution before citing |
+| W4 1-5 colour format | Racinais et al. (2023) | "colour-coded 1-5 heat stress scale" (Abstract p. 8; Fig. 3 Panel F p. 10). No threshold table | **[READ]** |
+| Limitation: estimated vs measured WBGT; grid vs microclimate | Racinais et al. (2023) | WBGT components "must be physically measured" (p. 19); fields of play have microclimates that "may differ from established weather stations" (p. 9) | **[READ]** |
+| E-10: amateurs tolerate less heat | Racinais et al. (2023) | Elite competitors "may expect to tolerate ... higher levels of heat stress than amateur community-based competitors" (p. 20) | **[READ]** |
+| W3 Liljegren preferred over sWBGT | Kong & Huber (2022) | sWBGT "greatly overestimates heat stress in hot-humid areas"; "we recommend discontinuing the use of sWBGT"; "Liljegren's approach should be preferred" (Abstract). Liljegren et al. (2008) validated with RMS difference < 1 C (Introduction) — cite Liljegren only **as cited in Kong & Huber (2022)** | **[READ]** |
+| E-6 lower bound 0.006/C | Inoue et al. (2026) | 1,938 male recreational runners; sWBGT (ACSM approximation) 11.2 / 22.2 / 31.5 C (Methods p. 3-4). Model 2 (Table 3, p. 7): T22 +15.74 min, H23 +41.42 min vs T23; T23 mean 223.3 min (Table 1, p. 5). 15.74 / 11.0 C / 223.3 = **0.64%/C** (reproduces 0.006). Same table, 22.2 -> 31.5 C: (41.42 - 15.74) / 9.3 / 233.8 = **1.18%/C** | **[READ]**, own calculation stated |
+| E-6 upper bound 0.019/C | Tan et al. (2022) | 610 runners in all three Singapore marathons; +1.5 C Twb with +559 s (Abstract p. 373; Table 2 p. 381); 0400 starts in 2017-18, 1800 in 2019 (Methods p. 375) | **[FLAG]** (1) the text gives no mean finish time, so 0.019 cannot be reproduced (it implies a mean of about 5 h 27 min); (2) the 559 s compares the 0400 races with the 1800 race, so it includes a time-of-day effect, which the authors note (Abstract); (3) the paper does not call the runners "recreational" |
+| Early starts still hot | Tan et al. (2022) | Both 2017 and 2018 started at 0400, so their performance difference is attributed to environmental conditions (Discussion p. 384; Table 1 p. 381) | **[READ]** |
+| EV5 elite floor 0.003/C | Mantzios et al. (2022) | Elite races (Olympics, World Championships, Diamond League, Gold Label; Methods p. 154); 0.4% +/- 0.4% per 1 C WBGT increase across events, marathon 0.2% (Results p. 157; Abstract p. 153 gives 0.3-0.4%) | **[READ]** — 0.003 sits between the marathon (0.2%) and all-event (0.4%) values |
+| W9 best start time | Vandelanotte et al. (2026) | Better start time cut cumulative heat exposure by 26-35%, more than the route change (16.5%) (Results p. 12); WBGT from a weather model plus radiation model (Abstract) | **[READ]** — context is a 100-km hiking event in Belgium, so cite as "start time had a larger effect than route", not "strongest lever" in general |
+| W8 / E-7 28 C support | American College of Sports Medicine (1975), **as cited in Ely et al. (2007)** | Races > 16 km "should not be conducted when the WBGT exceeds 28 C" (Discussion p. 491; Ely et al. credit the guideline to the NCAA, citing ACSM 1975 as ref. 1) | **[READ]** (secondary) |
+| W2 API, variables, attribution | Open-Meteo documentation | Technical source, not academic evidence | Technical |
+
+### References for the Heat Engine (APA 7)
+
+- Ely, M. R., Cheuvront, S. N., Roberts, W. O., & Montain, S. J. (2007). Impact of weather on marathon-running performance. *Medicine & Science in Sports & Exercise, 39*(3), 487–493. https://doi.org/10.1249/mss.0b013e31802d3aba
+- Inoue, K., Yamaguchi, A., Nabekura, Y., Ishihara, T., & Fukuie, T. (2026). Temperature-driven modulation of factors influencing full-marathon time in male recreational runners. *Physiological Reports, 14*, Article e71096. https://doi.org/10.14814/phy2.71096
+- Kong, Q., & Huber, M. (2022). Explicit calculations of wet-bulb globe temperature compared with approximations and why it matters for labor productivity. *Earth's Future, 10*(3), Article e2021EF002334. https://doi.org/10.1029/2021EF002334
+- Mantzios, K., Ioannou, L. G., Panagiotaki, Z., Ziaka, S., Périard, J. D., Racinais, S., Nybo, L., & Flouris, A. D. (2022). Effects of weather parameters on endurance running performance: Discipline-specific analysis of 1258 races. *Medicine & Science in Sports & Exercise, 54*(1), 153–161.
+- Racinais, S., Hosokawa, Y., Akama, T., Bermon, S., Bigard, X., Casa, D. J., Grundstein, A., Jay, O., Massey, A., Migliorini, S., Mountjoy, M., Nikolic, N., Pitsiladis, Y. P., Schobersberger, W., Steinacker, J. M., Yamasawa, F., Zideman, D. A., Engebretsen, L., & Budgett, R. (2023). IOC consensus statement on recommendations and regulations for sport events in the heat. *British Journal of Sports Medicine, 57*, 8–25. https://doi.org/10.1136/bjsports-2022-105942
+- Tan, G. C. W., Zheng, K., Cheong, W. K., Byrne, C., Iversen, J. N., & Lee, J. K. W. (2022). Small changes in thermal conditions hinder marathon running performance in the tropics. *Temperature, 9*(4), 373–388. https://doi.org/10.1080/23328940.2022.2086777
+- Vandelanotte, K., Du Moulin, B., Puynen, S., Vergauwen, T., Top, S., & Caluwaerts, S. (2026). Too hot to race? Demonstrating heat stress modelling as an adaptation tool for endurance events. *PLOS Climate, 5*(9), Article e0001058. https://doi.org/10.1371/journal.pclm.0001058
+- Secondary only (never in the reference list): American College of Sports Medicine (1975), as cited in Ely et al. (2007); Liljegren et al. (2008), as cited in Kong & Huber (2022).
+- Pending: Japan Ministry of the Environment heat-illness WBGT guide (URL and retrieval date needed); Japan Sports Association (2019) only if the guide names it.
+- Not printed in the PDF text read, so not filled in: the Mantzios et al. (2022) DOI and the Racinais et al. (2023) issue number. Add both from the journal pages before submission.
+
+**Software (cite as software, not as evidence):** Wodzicki, K. R. *pywbgt* (Version 3.0.7) [Computer
+software], GPL-3.0, https://github.com/kwodzicki/pywbgt — implements Liljegren et al. (2008). Checked
+21 Nov 2026: reproduces its own published Liljegren test values (EV2).
 
 ## References used by Component 2 (APA 7)
 

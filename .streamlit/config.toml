@@ -1,0 +1,63 @@
+# PACU prototype theme: "Gresini retro" (design note of 25 Nov 2026).
+# Periwinkle, navy and Ducati red, inspired by (not matching) the Gresini 2024 livery.
+# Light is the default (reads better in midday sun); dark is offered in the app menu
+# (Settings > Theme). Retro elements (bib card, stripes, offset shadows) live in app/theme.py.
+
+[server]
+enableStaticServing = true  # serves app/static/ (Inter font) so the demo works offline
+
+[[theme.fontFaces]]
+family = "Inter"
+url = "app/static/InterVariable.woff2"
+weight = "100 900"
+style = "normal"
+
+[theme]
+base = "light"
+font = "Inter, 'Segoe UI', system-ui, sans-serif"
+headingFont = "Inter, 'Segoe UI', system-ui, sans-serif"
+headingFontWeights = [900, 800, 800, 700]
+metricValueFontWeight = 800
+baseRadius = "0.5rem"
+buttonRadius = "0.5rem"
+showWidgetBorder = true
+showSidebarBorder = true
+
+[theme.light]
+primaryColor = "#D7222B"        # Ducati red: main button, selected state only
+backgroundColor = "#F3F6FB"     # cloud
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#0E1E45"           # navy, 15.0:1 on cloud
+linkColor = "#B81C25"           # small red text uses the darker red
+borderColor = "#76829F"         # input/card edges, at least 3:1 on white (WCAG 1.4.11)
+dataframeBorderColor = "#D9E1F0"
+dataframeHeaderBackgroundColor = "#DCE7F8"
+dataframeHeaderTextColor = "#0E1E45"
+redColor = "#8E1126"            # errors use wine, never the action red
+blueColor = "#3A66B8"
+# Chart series in fixed order: original plan (grey reference), current plan, you ran
+chartCategoricalColors = ["#8C97B3", "#6E97D8", "#34509C"]
+
+[theme.light.sidebar]
+backgroundColor = "#DCE7F8"     # pale blue tint
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#0E1E45"
+
+[theme.dark]
+primaryColor = "#D7222B"
+backgroundColor = "#0A1330"
+secondaryBackgroundColor = "#121E45"
+textColor = "#F3F6FB"           # 14.9:1 on cards
+linkColor = "#7FA5DE"
+borderColor = "#5A6A98"
+dataframeBorderColor = "#2A3A6B"
+dataframeHeaderBackgroundColor = "#1B2A5A"
+dataframeHeaderTextColor = "#F3F6FB"
+redColor = "#F0544A"
+blueColor = "#7FA5DE"
+chartCategoricalColors = ["#6F7EA6", "#2F5BB0", "#6496E0"]
+
+[theme.dark.sidebar]
+backgroundColor = "#121E45"
+secondaryBackgroundColor = "#0A1330"
+textColor = "#F3F6FB"
