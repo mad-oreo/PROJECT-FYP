@@ -56,6 +56,16 @@ def test_health_and_meta(client):
     assert m["genders"] and [d["code"] for d in m["distances"]] == ["5K", "10K", "HM", "M"]
 
 
+def test_cors_only_for_the_local_web_build(client):
+    """The Expo web build on this PC (8081/8082) may call the API; any other origin gets no CORS header."""
+    pre = {"Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "Content-Type"}
+    ok = client.options("/runners", headers={"Origin": "http://localhost:8082", **pre})
+    assert ok.status_code == 200 and ok.headers["access-control-allow-origin"] == "http://localhost:8082"
+    assert client.get("/health", headers={"Origin": "http://127.0.0.1:8081"}).headers["access-control-allow-origin"] == "http://127.0.0.1:8081"
+    other = client.get("/health", headers={"Origin": "http://example.com"})
+    assert other.status_code == 200 and "access-control-allow-origin" not in other.headers
+
+
 def test_predict_then_plan_flow(client):
     assert client.post("/runners", json={"name": "Aina"}).status_code == 200
     p = client.post("/runners/aina/prediction", json=PROFILE_IN).json()

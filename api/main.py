@@ -17,6 +17,7 @@ from typing import Any, Iterator, Optional
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from components.component2 import generate_plan
@@ -36,6 +37,10 @@ from .schemas import PlanIn, ProfileIn, RunnerIn, WeekIn
 NO_PREDICTION = "Do 1 · Prediction first."
 NO_PLAN = "Do 2 · Plan setup first."
 NOT_PAUSED = "The plan is not paused."
+
+# Only the Expo web build on this PC needs CORS (8081: npx expo start --web; 8082: the "pacu-web" entry in
+# .claude/launch.json); the phone app does not use it.
+DEV_WEB_ORIGINS = [f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (8081, 8082)]
 
 
 @lru_cache(maxsize=1)
@@ -101,6 +106,8 @@ def _update(r: Runner) -> Any:
 
 def create_app(data_dir: Optional[Path] = None) -> FastAPI:
     app = FastAPI(title="PACU API", version="1")
+    app.add_middleware(CORSMiddleware, allow_origins=DEV_WEB_ORIGINS, allow_methods=["GET", "POST"],
+                       allow_headers=["Content-Type"])
     store = Store(data_dir)
 
     @app.exception_handler(RequestValidationError)

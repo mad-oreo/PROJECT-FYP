@@ -1,4 +1,5 @@
 // Settings: which server to talk to, and which runner (or a new one).
+import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -68,6 +69,11 @@ export default function Settings() {
     <Screen>
       <Card title="Appearance">
         <Choice options={MODES} value={mode} onChange={(c) => setMode(c as ThemeMode)} />
+      </Card>
+
+      {/* The timing-sheet layout (/v2), kept side by side for comparison. Same runner and server. */}
+      <Card title="Layout">
+        <PrimaryButton title="Try the new layout" secondary onPress={() => router.replace("/v2")} />
       </Card>
 
       <Card title="Server">

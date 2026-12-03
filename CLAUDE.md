@@ -55,7 +55,11 @@ logic out of the UI. Plan and scope: `docs/05-thesis-progress.md`, Stage 4.
 **Mobile app** (decision D12, 29 Nov 2026): `api/` (FastAPI routes) and `mobile/` (Expo, Android, routes in
 `mobile/src/app/`) replace Streamlit as the UI; Streamlit stays as a frozen fallback. Both hold no logic:
 only `pacu/views.py` and `pacu/entries.py` shape data for them. No auth, local network only. Demo steps:
-`docs/mobile-demo-checklist.md`.
+`docs/mobile-demo-checklist.md`. Two layouts share the session and API calls: the classic Gresini retro one
+(`mobile/src/app/(tabs)`, `src/theme.ts`, `src/ui.tsx`) and the "timing sheet" one at `/v2`
+(`mobile/src/app/v2/`, `src/v2/`, 2 Dec 2026), switched from either Settings page. The app also builds for web
+(`pacu-web` in `.claude/launch.json`, port 8082) for checking on the laptop; the API allows CORS only from
+localhost:8081/8082.
 
 Full design: `docs/02-components-design.md`.
 
@@ -124,6 +128,7 @@ python scripts/simulate.py            # Component 3 evidence -> reports/c3_simul
 python scripts/full_pipeline_demo.py --tag current   # C1 -> C2 -> C3 on 4 test-set runners -> reports/full_pipeline_current.*
 python scripts/tune_component1.py     # C1 retuning, CV-selected -> results/tuning_v2_*, models/model_tuned.joblib (long)
 python scripts/feature_headroom.py    # C1 plateau check -> results/feature_headroom.*
+PYTHONPATH=. python scripts/riegel_sensitivity.py   # Riegel 1.06/1.07/1.08 -> results/riegel_sensitivity.*
 python -m components.component2 --input reports/inputs/P03.json --pretty
 python -m components.component3 --plan plan.json --logs logs.json --checkins checkins.json --as-of 2027-01-10 --pretty
 python -m streamlit run app/streamlit_app.py    # Stage 4 prototype (runner files in app_data/, git-ignored)
@@ -194,7 +199,7 @@ set is scored once (notebooks 02 and 03 select on CV MAE since 28 Nov 2026).
 
 ```
 docs/            01 overview, 02 components design, 03 decisions & scope, 04 citations,
-                 05 thesis progress, 06 data dictionary
+                 05 thesis progress, 06 data dictionary, 07 system concerns (examiner Q&A)
 dataset/         train.csv, test.csv, clean*.csv (git-ignored; keep the name dataset/)
 notebooks/       Component 1: 01 cleaning, 02 training, 03 extended models
 src/             pipeline.py, riegel.py; src/component_* are old June prototypes (superseded, untouched)

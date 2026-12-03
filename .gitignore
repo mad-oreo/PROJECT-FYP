@@ -24,3 +24,7 @@ app_data/
 # Mobile app (Expo): dependencies and local Expo state
 mobile/node_modules/
 mobile/.expo/
+
+# Source corpus (papers as PDF and Markdown): copyrighted, read locally only (docs/04)
+markdown files/
+new articles/
