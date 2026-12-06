@@ -421,8 +421,23 @@ def test_week_view_saved_prefill():
     res = r.save_day_log(res, SessionLog(s.date, session_ref(w, s), DONE, minutes=30.0, rpe=4, km=5.0))
     sess = week_view(r, res)["sessions"]
     assert sess[0]["saved"] == {"done": True, "minutes": 30.0, "km": 5.0, "rpe": 4, "start_time": None,
-                                "indoor": False}
+                                "indoor": False, "weather": None}
     assert all(x["saved"] is None for x in sess[1:])
+
+
+def test_week_view_rpe_range_and_saved_weather():
+    r = planned_runner(); res = r.update()
+    w = current_week(res); s = sorted(w.runs, key=lambda x: x.date)[0]
+    res = _advance_to(r, res, s.date)
+    res = r.save_day_log(res, SessionLog(s.date, session_ref(w, s), DONE, minutes=30.0, rpe=4, km=5.0))
+    for x in week_view(r, res)["sessions"]:
+        assert x["rpe_range"] == list(c2config.ZONE_RPE_RANGE[x["zone"]])
+    r.logs[0]["weather"] = {"level": 2, "wbgt_mean": 27.5, "source": "open-meteo", "replayed_from": "2026-11-02"}
+    v = week_view(r, res)
+    assert v["sessions"][0]["saved"]["weather"] == {
+        "level": 2, "label": H.LEVEL_LABELS[2], "colour": H.LEVEL_COLOURS[2], "wbgt_mean": 27.5,
+        "source": "open-meteo", "replayed_from": "2026-11-02"}
+    json.dumps(v)
 
 
 def test_adjustments_days_rows():

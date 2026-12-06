@@ -222,6 +222,8 @@ export type WeekSession = {
   zone: string | null;
   planned_min: number;
   planned_km: number;
+  /** Target RPE range [low, high] for the session's zone, or null. */
+  rpe_range: [number, number] | null;
   /** The log already saved for this session (by day or week); null = nothing saved. */
   saved: SavedLog | null;
 };
@@ -233,6 +235,8 @@ export type SavedLog = {
   rpe: number | null;
   start_time: string | null; // "HH:MM"
   indoor: boolean;
+  /** The heat level saved with the run, or null when there is none. */
+  weather: LogWeather | null;
 };
 
 export type WeekStatus = "active" | "paused" | "finished";

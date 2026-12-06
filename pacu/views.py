@@ -205,7 +205,8 @@ def _saved(l: Optional[SessionLog]) -> Optional[dict[str, Any]]:
     if l is None:
         return None
     return {"done": l.status == DONE, "minutes": l.minutes, "km": l.km, "rpe": l.rpe,
-            "start_time": l.start_time.strftime("%H:%M") if l.start_time else None, "indoor": l.indoor}
+            "start_time": l.start_time.strftime("%H:%M") if l.start_time else None, "indoor": l.indoor,
+            "weather": _weather(l)}
 
 
 def week_view(r: Runner, res: UpdateResult) -> dict[str, Any]:
@@ -236,7 +237,7 @@ def week_view(r: Runner, res: UpdateResult) -> dict[str, Any]:
     saved = {l.planned_session_ref: l for l in logs_from_list(r.logs) if l.planned_session_ref}
     out["sessions"] = [{"ref": session_ref(w, s), "date": s.date.isoformat(), "day": WEEKDAYS[s.weekday][:3],
                         "title": s.title, "zone": s.main_zone, "planned_min": s.minutes, "planned_km": s.km,
-                        "saved": _saved(saved.get(session_ref(w, s)))}
+                        "rpe_range": _rpe_range(s.main_zone), "saved": _saved(saved.get(session_ref(w, s)))}
                        for s in sorted(w.runs, key=lambda s: s.date)]
     out["presets"] = {p: [{"ref": x.planned_session_ref, "done": x.status == DONE, "minutes": x.minutes,
                            "rpe": x.rpe, "km": x.km} for x in preset_logs(w, p)] for p in PRESETS}
