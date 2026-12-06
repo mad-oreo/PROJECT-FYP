@@ -323,3 +323,129 @@ def test_record_view_texts_are_none_without_the_numbers():
             assert v["compliance_text"] is None and v["next_level_change_text"] is not None
         else:
             assert v["next_level_change_text"] is None and v["compliance_text"] is not None
+
+
+# --- daily use: Today, saved prefill, Adapt day rows (task 2) --------------------------------------
+
+from components.component2 import config as c2config  # noqa: E402
+from components.component2.zones import fmt_time  # noqa: E402
+from components.component3.models import DONE, SKIPPED, SessionLog  # noqa: E402
+from pacu.runner import PAUSED_NO_LOG  # noqa: E402,F401
+from pacu.views import FINISHED_MESSAGE, PAUSED_MESSAGE, today_view  # noqa: E402
+
+TODAY_KEYS = {"status", "message", "today", "week", "days", "today_sessions", "next_runs", "paces", "race",
+              "heat_on", "home_city"}
+
+
+def _advance_to(r, res, day):
+    while r.today_date < day:
+        res = r.next_day(res)
+    return res
+
+
+def _hard_or_first(w):
+    runs = sorted(w.runs, key=lambda s: s.date)
+    return next((s for s in runs if s.slot == "HARD"), runs[0])
+
+
+def test_today_view_keys_and_week():
+    r = planned_runner(); res = r.update()
+    v = today_view(r, res)
+    assert set(v) == TODAY_KEYS and v["status"] == "active" and v["message"] is None
+    assert len(v["days"]) == 7 and sum(d["is_today"] for d in v["days"]) == 1
+    assert [d["dow"] for d in v["days"]] == ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    assert v["race"]["days_left"] == (res.plan.inputs.race_date - r.today_date).days
+    assert v["race"]["predicted_time"] == fmt_time(
+        res.plan.context.paces.race * c2config.DISTANCE_KM[res.plan.inputs.target_distance])
+    assert v["week"]["logged_min"] == 0 and v["paces"] == plan_view(r, res)["paces"]
+    assert len(v["next_runs"]) <= 2 and all(n["date"] > v["today"] for n in v["next_runs"])
+    json.dumps(v)
+
+
+def test_today_view_session_detail_segments():
+    r = planned_runner(); res = r.update()
+    w = current_week(res); s = _hard_or_first(w)
+    res = _advance_to(r, res, s.date)
+    v = today_view(r, res)
+    d = v["today_sessions"][0]
+    assert d["ref"] == session_ref(w, s)
+    assert abs(sum(g["minutes"] for g in d["segments"]) - d["minutes"]) <= 1
+    assert d["rpe_range"] == list(c2config.ZONE_RPE_RANGE[d["zone"]])
+    assert d["main_pace"] and {"kind", "minutes", "km", "zone", "pace"} <= set(d["segments"][0])
+
+
+def test_today_view_logged_minutes_after_day_log():
+    r = planned_runner(); res = r.update()
+    w = current_week(res); s = sorted(w.runs, key=lambda x: x.date)[0]
+    res = _advance_to(r, res, s.date)
+    res = r.save_day_log(res, SessionLog(s.date, session_ref(w, s), DONE, minutes=30.0, rpe=4, km=5.0))
+    v = today_view(r, res)
+    assert v["week"]["logged_min"] == 30
+    day = next(d for d in v["days"] if d["date"] == s.date.isoformat())
+    assert day["logged"] == {"done": True, "minutes": 30}
+
+
+def test_today_view_paused():
+    r = planned_runner(); res = r.update()
+    for pain in (False, False, True, True):
+        w = current_week(res)
+        res = r.submit_week(res, w, preset_logs(w, "as_planned"), (3, 3, 3), pain)
+    v = today_view(r, res)
+    assert v["status"] == "paused" and v["message"] == PAUSED_MESSAGE and v["today_sessions"] == []
+
+
+def test_week_view_saved_prefill():
+    r = planned_runner(); res = r.update()
+    w = current_week(res); s = sorted(w.runs, key=lambda x: x.date)[0]
+    res = _advance_to(r, res, s.date)
+    res = r.save_day_log(res, SessionLog(s.date, session_ref(w, s), DONE, minutes=30.0, rpe=4, km=5.0))
+    sess = week_view(r, res)["sessions"]
+    assert sess[0]["saved"] == {"done": True, "minutes": 30.0, "km": 5.0, "rpe": 4, "start_time": None,
+                                "indoor": False}
+    assert all(x["saved"] is None for x in sess[1:])
+
+
+def test_adjustments_days_rows():
+    r = planned_runner(); res = r.update()
+    w = current_week(res)
+    logs = preset_logs(w, "skip_one")
+    res = r.submit_week(res, w, logs, (4, 4, 4), False)
+    v = adjustments_view(res, logs)
+    d = v["days"][0]
+    assert d["record"]["week_label"] == "1" and d["week_label"] == "1"
+    statuses = [x["status"] for x in d["rows"]]
+    assert statuses.count("skipped") == 1 and set(statuses) == {"skipped", "done"}
+    for row in d["rows"]:
+        if row["status"] == "done":
+            assert row["pace_text"] == fmt_pace(row["minutes"] * 60 / row["km"])
+        else:
+            assert row["pace_text"] is None
+    assert d["extras"] == [] and d["rows"][0]["rpe_range"] == list(c2config.ZONE_RPE_RANGE[d["rows"][0]["zone"]])
+    json.dumps(v)
+
+
+def test_adjustments_days_extras_and_weather():
+    r = planned_runner(); res = r.update()
+    w = current_week(res)
+    logs = preset_logs(w, "as_planned")
+    free = next(d for d in (w.start_date + timedelta(days=i) for i in range(7))
+                if d not in {s.date for s in w.runs})
+    wx = {"level": 3, "wbgt_mean": 29.1, "source": "open-meteo", "replayed_from": None}
+    logs[0].weather = wx
+    logs.append(SessionLog(free, None, DONE, minutes=20.0, rpe=3, km=0.0))
+    res = r.submit_week(res, w, logs, (4, 4, 4), False)
+    d = adjustments_view(res, logs)["days"][0]
+    assert d["rows"][0]["weather"] == {"level": 3, "label": H.LEVEL_LABELS[3], "colour": H.LEVEL_COLOURS[3],
+                                       "wbgt_mean": 29.1, "source": "open-meteo", "replayed_from": None}
+    assert len(d["extras"]) == 1 and d["extras"][0]["title"] == "Extra run" and d["extras"][0]["ref"] is None
+    assert d["extras"][0]["pace_text"] is None
+    logs[0].weather = {"unavailable": True}
+    assert adjustments_view(res, logs)["days"][0]["rows"][0]["weather"] is None
+
+
+def test_adjustments_view_default_logs_unchanged():
+    r = planned_runner(); res = r.update()
+    w = current_week(res); res = r.submit_week(res, w, preset_logs(w, "as_planned"), (4, 4, 4), False)
+    v = adjustments_view(res)
+    assert {"records", "minutes_series", "minutes_note", "empty_note", "replaced_versions", "notes", "days"} <= set(v)
+    assert all(x["status"] == "missing" for x in v["days"][0]["rows"])

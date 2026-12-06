@@ -7,15 +7,15 @@ wording of the Streamlit prototype (``app/streamlit_app.py``) without the markdo
 from __future__ import annotations
 
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, Optional, Sequence
 
 from components.component2 import config as c2config
 from components.component2.models import Message, Week
 from components.component2.serialize import week_to_dict
 from components.component2.zones import fmt_pace, fmt_time
 from components.component3.logs import session_ref
-from components.component3.models import DONE, AdjustmentRecord, UpdateResult
-from components.component3.serialize import record_to_dict
+from components.component3.models import DONE, AdjustmentRecord, SessionLog, UpdateResult
+from components.component3.serialize import logs_from_list, record_to_dict
 from components.heat import config as H
 from src.pipeline import COURSE_ORDER, INJURY_ORDER
 
@@ -197,6 +197,13 @@ def _week_card(w: Week) -> dict[str, Any]:
             "planned_min": sum(s.minutes for s in w.runs), "runs": len(w.runs)}
 
 
+def _saved(l: Optional[SessionLog]) -> Optional[dict[str, Any]]:
+    if l is None:
+        return None
+    return {"done": l.status == DONE, "minutes": l.minutes, "km": l.km, "rpe": l.rpe,
+            "start_time": l.start_time.strftime("%H:%M") if l.start_time else None, "indoor": l.indoor}
+
+
 def week_view(r: Runner, res: UpdateResult) -> dict[str, Any]:
     """The week to log (page 4). Every key is always present; those that do not apply are None, [] or {}."""
     out: dict[str, Any] = {"status": "active", "today": r.today_date.isoformat(), "message": None, "notes": [],
@@ -222,8 +229,10 @@ def week_view(r: Runner, res: UpdateResult) -> dict[str, Any]:
     if r.today_date < w.end_date:
         out["demo_clock_note"] = (f"Demo clock: {r.today_date:%a %d %b}. Submitting this week moves the clock to "
                                   f"{nxt:%a %d %b}.")
+    saved = {l.planned_session_ref: l for l in logs_from_list(r.logs) if l.planned_session_ref}
     out["sessions"] = [{"ref": session_ref(w, s), "date": s.date.isoformat(), "day": WEEKDAYS[s.weekday][:3],
-                        "title": s.title, "zone": s.main_zone, "planned_min": s.minutes, "planned_km": s.km}
+                        "title": s.title, "zone": s.main_zone, "planned_min": s.minutes, "planned_km": s.km,
+                        "saved": _saved(saved.get(session_ref(w, s)))}
                        for s in sorted(w.runs, key=lambda s: s.date)]
     out["presets"] = {p: [{"ref": x.planned_session_ref, "done": x.status == DONE, "minutes": x.minutes,
                            "rpe": x.rpe, "km": x.km} for x in preset_logs(w, p)] for p in PRESETS}
@@ -244,13 +253,65 @@ def record_view(rec: AdjustmentRecord) -> dict[str, Any]:
             "compliance_text": compliance_text, "next_level_change_text": level_text}
 
 
-def adjustments_view(res: UpdateResult) -> dict[str, Any]:
+def _weather(l: SessionLog) -> Optional[dict[str, Any]]:
+    w = l.weather
+    if not w or w.get("unavailable") or w.get("level") is None:
+        return None
+    lv = int(w["level"])
+    return {"level": lv, "label": H.LEVEL_LABELS.get(lv), "colour": H.LEVEL_COLOURS.get(lv),
+            "wbgt_mean": w.get("wbgt_mean"), "source": w.get("source"), "replayed_from": w.get("replayed_from")}
+
+
+def _pace_text(minutes: Optional[float], km: Optional[float]) -> Optional[str]:
+    if not minutes or not km:
+        return None
+    return fmt_pace(minutes * 60.0 / km)
+
+
+def _log_fields(l: Optional[SessionLog]) -> dict[str, Any]:
+    if l is None:
+        return {"status": "missing", "minutes": None, "km": None, "rpe": None, "pace_text": None, "weather": None}
+    done = l.status == DONE
+    return {"status": "done" if done else "skipped", "minutes": l.minutes if done else None,
+            "km": l.km if done else None, "rpe": l.rpe if done else None,
+            "pace_text": _pace_text(l.minutes, l.km) if done else None, "weather": _weather(l) if done else None}
+
+
+def _rpe_range(zone: Optional[str]) -> Optional[list[int]]:
+    return list(c2config.ZONE_RPE_RANGE[zone]) if zone in c2config.ZONE_RPE_RANGE else None
+
+
+def _day_rows(w: Week, logs: Sequence[SessionLog]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    by_ref = {l.planned_session_ref: l for l in logs if l.planned_session_ref}
+    rows = [{"ref": session_ref(w, s), "date": s.date.isoformat(), "dow": WEEKDAYS[s.weekday][:3],
+             "title": s.title, "zone": s.main_zone, "planned_min": s.minutes, "planned_km": s.km,
+             "rpe_range": _rpe_range(s.main_zone), **_log_fields(by_ref.get(session_ref(w, s)))}
+            for s in sorted(w.runs, key=lambda s: s.date)]
+    extras = [{"ref": None, "date": l.date.isoformat(), "dow": WEEKDAYS[l.date.weekday()][:3],
+               "title": "Extra run", "zone": None, "planned_min": None, "planned_km": None,
+               "rpe_range": None, **_log_fields(l)}
+              for l in sorted(logs, key=lambda l: l.date)
+              if l.planned_session_ref is None and l.status == DONE and w.start_date <= l.date <= w.end_date]
+    return rows, extras
+
+
+def adjustments_view(res: UpdateResult, logs: Sequence[SessionLog] = ()) -> dict[str, Any]:
     """What Component 3 did, week by week (page 5)."""
     per_week: dict[date, list[float]] = {}
     for x in res.records:  # summed per week start, like the Streamlit groupby
         pw = per_week.setdefault(x.week_start, [0.0, 0.0])
         pw[0] += x.planned_minutes
         pw[1] += x.actual_minutes
+    weeks = {w.label: w for w in res.plan.weeks}
+    days = []
+    for rec in reversed(res.records):
+        w = weeks.get(rec.week_label)
+        if rec.plan_version != res.state.plan_version or w is None:
+            continue  # records of older plan versions get no day rows
+        rows, extras = _day_rows(w, logs)
+        days.append({"week_label": rec.week_label, "start_date": w.start_date.isoformat(),
+                     "end_date": w.end_date.isoformat(), "record": record_view(rec), "rows": rows,
+                     "extras": extras})
     return {
         "records": [record_view(x) for x in reversed(res.records)],
         "minutes_series": [{"week_start": d.isoformat(), "planned": v[0], "ran": v[1]}
@@ -260,4 +321,82 @@ def adjustments_view(res: UpdateResult) -> dict[str, Any]:
         "replaced_versions": [{"version": v["version"], "reason": v["reason"],
                                "superseded_on": v["superseded_on"].isoformat()} for v in res.state.plan_versions],
         "notes": _msgs(res.notes),
+        "days": days,
     }
+
+
+# --- Today (daily-use task 2) --------------------------------------------------------------------
+
+def _main_segment(s) -> Any:
+    segs = [g for g in s.segments if g.kind not in ("warmup", "cooldown", "jog")]
+    for g in segs:
+        if g.zone == s.main_zone:
+            return g
+    return segs[0] if segs else (s.segments[0] if s.segments else None)
+
+
+def _session_detail(w: Week, s) -> dict[str, Any]:
+    main = _main_segment(s)
+    return {"ref": session_ref(w, s), "date": s.date.isoformat(), "dow": WEEKDAYS[s.weekday][:3],
+            "title": s.title, "zone": s.main_zone, "minutes": s.minutes, "km": s.km,
+            "target_rpe": s.target_rpe, "rpe_range": _rpe_range(s.main_zone),
+            "main_pace": fmt_pace(main.pace_s_per_km) if main is not None else None,
+            "segments": [{"kind": g.kind, "minutes": g.minutes, "km": g.km, "zone": g.zone,
+                          "pace": fmt_pace(g.pace_s_per_km)} for g in s.segments]}
+
+
+def today_view(r: Runner, res: UpdateResult) -> dict[str, Any]:
+    """The Today screen: today's run(s), the week strip, the next runs and the race countdown."""
+    today = r.today_date
+    plan = res.plan
+    pz = plan.context.paces
+    paces = [("Z1 recovery", pz.z1), ("Z2 easy", pz.easy), ("Z3 tempo", pz.z3_tempo),
+             ("Z4 threshold (10K pace)", pz.z4), ("Z5 intervals (5K pace)", pz.z5), ("Race pace", pz.race)]
+    target = plan.inputs.target_distance
+    race_date = plan.inputs.race_date
+    out: dict[str, Any] = {
+        "status": "active", "message": None, "today": today.isoformat(), "week": None, "days": [],
+        "today_sessions": [], "next_runs": [],
+        "paces": [{"label": label, "pace": fmt_pace(v)} for label, v in paces],
+        "race": {"name": DIST_NAMES[target], "date": race_date.isoformat(),
+                 "days_left": (race_date - today).days,
+                 "predicted_time": fmt_time(pz.race * c2config.DISTANCE_KM[target]),
+                 "race_pace": fmt_pace(pz.race)},
+        "heat_on": r.heat_on, "home_city": r.home_city,
+    }
+    w = current_week(res)
+    if is_paused(res):
+        out.update(status="paused", message=PAUSED_MESSAGE)
+    elif w is None:
+        out.update(status="finished", message=FINISHED_MESSAGE)
+        return out
+    if w is None:
+        return out
+    logs = [l for l in logs_from_list(r.logs) if w.start_date <= l.date <= w.end_date]
+    by_ref = {l.planned_session_ref: l for l in logs if l.planned_session_ref}
+    card = _week_card(w)
+    card["logged_min"] = sum(l.minutes or 0.0 for l in logs if l.status == DONE)
+    out["week"] = card
+    by_date = {s.date: s for s in w.runs}
+    for i in range(7):
+        d = w.start_date + timedelta(days=i)
+        s = by_date.get(d)
+        l = by_ref.get(session_ref(w, s)) if s is not None else None
+        out["days"].append({
+            "date": d.isoformat(), "dow": WEEKDAYS[d.weekday()][:3], "is_today": d == today,
+            "session": None if s is None else {"ref": session_ref(w, s), "title": s.title, "zone": s.main_zone,
+                                               "planned_min": s.minutes},
+            "logged": None if l is None else {"done": l.status == DONE,
+                                              "minutes": l.minutes if l.status == DONE else None}})
+    if out["status"] == "active":
+        out["today_sessions"] = [_session_detail(w, s) for s in w.runs if s.date == today]
+        upcoming = sorted(((x.date, x, wk) for wk in plan.weeks for x in wk.runs if x.date > today),
+                          key=lambda t: t[0])[:2]
+        out["next_runs"] = []
+        for _, x, wk in upcoming:
+            m = _main_segment(x)
+            out["next_runs"].append({"ref": session_ref(wk, x), "date": x.date.isoformat(),
+                                     "dow": WEEKDAYS[x.weekday][:3], "title": x.title, "zone": x.main_zone,
+                                     "planned_min": x.minutes,
+                                     "main_pace": fmt_pace(m.pace_s_per_km) if m is not None else None})
+    return out
