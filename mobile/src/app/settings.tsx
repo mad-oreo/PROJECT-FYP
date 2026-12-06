@@ -111,7 +111,7 @@ export default function Settings() {
         <ToggleRow label="Heat advice on" value={heatOn} onValueChange={switchHeat} />
         <Text style={type.small}>Shows the heat for each run, slower paces when it is hot and a cooler time to start. It never changes your plan.</Text>
         {heatError ? <Notice kind="warning">{heatError}</Notice> : null}
-        {heatOn && slug ? <HeatForm key={`${slug}|${runner?.home_city ?? ""}`} slug={slug} initialCity={runner?.home_city} saveTitle="Save heat settings" secondary /> : null}
+        {heatOn && slug ? <HeatForm key={`${slug}|${runner?.home_city ?? ""}|${runner?.usual_run_time ?? ""}`} slug={slug} initialCity={runner?.home_city} initialTime={runner?.usual_run_time} saveTitle="Save heat settings" secondary /> : null}
         {!slug ? <Notice>Pick or create a runner below first.</Notice> : null}
       </Card>
 

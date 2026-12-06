@@ -98,7 +98,7 @@ def test_views_handle_an_empty_runner():
     r = Runner("A")
     assert prediction_view(r)["available"] is False
     assert runner_view(r) == {"name": "A", "slug": "a", "today": None, "has_prediction": False,
-                              "has_plan": False, "heat_on": False, "home_city": None}
+                              "has_plan": False, "heat_on": False, "home_city": None, "usual_run_time": None}
 
 
 # --- setup ----------------------------------------------------------------------------------

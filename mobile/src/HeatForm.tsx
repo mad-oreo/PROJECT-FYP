@@ -13,16 +13,18 @@ export const DEFAULT_START_TIME = "06:30";
 type Props = {
   slug: string;
   initialCity?: string | null;
+  /** The saved start time ("HH:MM"); blank or missing starts at DEFAULT_START_TIME. */
+  initialTime?: string | null;
   /** Called after the server saved the city. */
   onSaved?: (runner: RunnerView) => void;
   saveTitle?: string;
   secondary?: boolean;
 };
 
-export function HeatForm({ slug, initialCity, onSaved, saveTitle = "Save", secondary = false }: Props) {
+export function HeatForm({ slug, initialCity, initialTime, onSaved, saveTitle = "Save", secondary = false }: Props) {
   const { bump } = useSession();
   const [city, setCity] = useState(initialCity ?? "");
-  const [time, setTime] = useState(DEFAULT_START_TIME);
+  const [time, setTime] = useState(initialTime || DEFAULT_START_TIME);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 

@@ -68,6 +68,7 @@ def runner_view(r: Runner) -> dict[str, Any]:
         "has_plan": r.plan_inputs is not None,
         "heat_on": r.heat_on,
         "home_city": r.home_city,
+        "usual_run_time": r.usual_run_time,
     }
 
 

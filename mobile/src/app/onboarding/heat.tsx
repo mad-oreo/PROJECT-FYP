@@ -13,7 +13,7 @@ export default function HeatScreen() {
       {slug ? (
         <Card title="Where do you run?">
           <Notice>Shows the heat for each run, slower paces when it is hot and a cooler time to start. It never changes your plan.</Notice>
-          <HeatForm slug={slug} initialCity={runner?.home_city} onSaved={() => router.replace("/")} saveTitle="Save and finish" />
+          <HeatForm slug={slug} initialCity={runner?.home_city} initialTime={runner?.usual_run_time} onSaved={() => router.replace("/")} saveTitle="Save and finish" />
         </Card>
       ) : (
         <Notice>Pick or create a runner in Settings to start.</Notice>

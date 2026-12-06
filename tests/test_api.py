@@ -551,6 +551,7 @@ def test_heat_put_then_get(client, tmp_path, monkeypatch):
     assert put.status_code == 200
     saved = Runner.load(tmp_path / "test-runner.json")
     assert saved.heat_on and saved.usual_run_time == "07:00"
+    assert put.json()["usual_run_time"] == "07:00"  # the phone prefills the heat form from it
     j = client.get("/runners/test-runner/heat").json()
     assert j["on"] is True and j["city"] == "Kuala Lumpur, Malaysia" and "levels" in j
     assert Runner.load(tmp_path / "test-runner.json").heat_baseline is not None  # saved after the GET
