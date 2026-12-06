@@ -60,6 +60,13 @@ only `pacu/views.py` and `pacu/entries.py` shape data for them. No auth, local n
 (`mobile/src/app/v2/`, `src/v2/`, 2 Dec 2026), switched from either Settings page. The app also builds for web
 (`pacu-web` in `.claude/launch.json`, port 8082) for checking on the laptop; the API allows CORS only from
 localhost:8081/8082.
+**Daily-use redesign (D13, 7 Dec 2026), branch `mobile-daily-use`, not merged** (`mobile-app` at 59d60a3 stays the
+9 Dec demo branch): four tabs Today / Plan / Log / Adapt; first-open onboarding Predict, Set up, Heat (skippable), also
+reached from Settings; Log saves one run per day (Day mode, straight into the runner's logs) with the Week mode kept and
+pre-filled, and the Sunday check-in closes the week; Session detail and Today show heat advice. New routes: `GET /today`,
+`POST /day`, `POST /next-day`, `GET` and `PUT /heat`; `GET /adjustments` gains `days`. Daily logging is an input change
+only (Component 3 still decides once a week); weather is Open-Meteo model data the runner cannot correct (a thesis
+limitation). Spec: `docs/superpowers/specs/2026-12-07-mobile-daily-use-design.md`.
 
 Full design: `docs/02-components-design.md`.
 
@@ -119,7 +126,7 @@ are standard library only. Run everything from the project root (`pytest.ini` se
 `pythonpath = .`).
 
 ```bash
-python -m pytest -q                                           # all tests (600 as of 29 Nov 2026, about 1.5-2.5 min)
+python -m pytest -q                                           # all tests (644 as of 7 Dec 2026, about 1.5-2.5 min)
 python -m pytest -q tests/test_c3_rules.py                    # one file
 python -m pytest -q tests/test_c3_rules.py::test_pain_before_break   # one test
 python -m pytest -q -k "k4 or u1"                             # by keyword

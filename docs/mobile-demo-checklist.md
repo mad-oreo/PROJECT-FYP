@@ -114,6 +114,41 @@ shows and sends. Use the demo clock: each submitted week moves "today" forward b
 Same API, same files: the numbers for the same runner file match Streamlit (open it with the fallback
 below to compare).
 
+## Daily-use flow (branch `mobile-daily-use`, D13)
+
+This section applies to branch `mobile-daily-use` only (not merged). The steps above are for the demo
+branch `mobile-app` (tabs Predict, Setup, Plan, Week, Adapt). On `mobile-daily-use` the tabs are
+Today / Plan / Log / Adapt, and the Predict and Setup steps are onboarding. It is type-checked and
+API-tested; nobody has run it on a phone yet. Use a new runner name.
+
+1. **First open, onboarding.** Settings, New runner, Create. The app opens Predict (fill the 11 inputs,
+   tap *Predict my race times*), then Set up (*Build my plan*), then Heat. Look for: each step leads to the
+   next, and Heat has a skip. Settings also has *Redo prediction* and *Rebuild plan* (replace warning).
+2. **Today.** Look for: today's run with its main pace in large type, the zone-coloured step bar, the
+   week's minutes and days, the five paces, the next runs, race countdown and predicted time. With heat
+   on, a one-line heat summary.
+3. **Session detail.** Tap today's run. Look for: each step with plan pace and heat-adjusted pace, the heat
+   level and WBGT, WBGT by hour with the cooler start time, the level legend, the "advice only" line and
+   the Open-Meteo attribution. Turn the **treadmill toggle** on: the advice for that run drops the outdoor
+   heat. With no internet the heat part shows a notice and the rest of the screen still works.
+4. **Log, Day mode.** Open the Log tab (Day is the default). Enter today's run (minutes, km, RPE, start
+   time) and save. Look for: Today shows the run as logged. Save the same session again with other numbers:
+   it replaces the first save, it does not add a second run.
+5. **Log, Week mode.** Switch to Week. Look for: the form is pre-filled with the runs already saved. Fill
+   the rest, answer the three recovery questions (Sunday check-in) and submit. Minutes are counted once.
+6. **Settings, Next day.** Tap *Next day* a few times. Look for: the date moves one day each time. On the
+   last day of the week, with no check-in sent, *Next day* is refused (**409**): "Send the Sunday check-in
+   to close week N first." The date does not change. Send the check-in in Log, then *Next day* works.
+7. **Adapt, Days and Weeks.** Look for: Days shows each session's planned vs run minutes, RPE against the
+   target range, pace and saved weather, then the week's record (rule labels only where a rule fired).
+   Weeks shows the planned vs run minutes chart and the record cards.
+8. **Settings, heat city and usual start time.** Enter a home city and a usual run time, save. Look for:
+   heat advice appears on Today and Session detail. Clear the city: heat turns off. Heat needs internet
+   (Open-Meteo); a city that cannot be found is refused.
+
+Say if asked: the plan is still decided once per week; daily logging changes only what the engine is
+given. Weather is model data for a grid cell and the runner cannot correct it.
+
 ## What to look for on every screen
 
 - No red error box and no endless spinner.
