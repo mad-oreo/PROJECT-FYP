@@ -419,7 +419,6 @@ export type TodayView = {
   race: RaceInfo;
   heat_on: boolean;
   home_city: string | null;
-  usual_run_time: string | null; // "HH:MM"; null until heat is set up
 };
 
 /** POST /runners/{slug}/day. ref null = an extra run (needs date and done true). */

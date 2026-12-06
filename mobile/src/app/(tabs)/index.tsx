@@ -1,19 +1,246 @@
-// Today (filled in the next step). For now it only sends a new runner into the first-open flow.
-import { Redirect } from "expo-router";
+// Today: today's run, the week so far, paces, the next runs and the race. The server decides everything
+// (today's run, heat level, adjusted paces); this screen only lays it out. The heat row is the only part
+// that needs weather, so a weather failure shows a notice there and nothing else changes.
+import { Redirect, router } from "expo-router";
+import React, { useState } from "react";
+import { Pressable, Text, View } from "react-native";
 
+import { ApiError, getHeat, getToday, resume } from "@/api";
+import { PaceTiles, StepBar } from "@/charts";
+import { fmtDate, fmtKm, fmtMin, fmtRange } from "@/format";
+import { HeatChip } from "@/heat";
 import { useSession } from "@/session";
-import { ErrorNotice, Loading, Notice, Screen } from "@/ui";
+import { makeStyles, useTheme } from "@/theme";
+import type { DayCell, HeatSession, HeatView, SessionDetail, TodayView } from "@/types";
+import { Card, ErrorNotice, Loading, Notice, PrimaryButton, Screen, SessionCard, Section, StripeCard, ZonePill } from "@/ui";
+import { useLoad } from "@/useLoad";
 
 export default function TodayTab() {
-  const { slug, runner, metaError, reloadMeta } = useSession();
+  const { slug, runner, metaError, reloadMeta, bump } = useSession();
+  const today = useLoad(getToday);
+  const heatWanted = !!runner?.heat_on;
+  const heat = useLoad((s) => (heatWanted ? getHeat(s) : Promise.resolve(null)));
+  const [resumeError, setResumeError] = useState<ApiError | null>(null);
+
   if (slug && !runner) {
-    return <Screen title="Today">{metaError ? <ErrorNotice error={metaError} onRetry={reloadMeta} /> : <Loading />}</Screen>;
+    return <Screen0>{metaError ? <ErrorNotice error={metaError} onRetry={reloadMeta} /> : <Loading />}</Screen0>;
   }
   if (runner && !runner.has_prediction) return <Redirect href="/onboarding/predict" />;
   if (runner && !runner.has_plan) return <Redirect href="/onboarding/setup" />;
+  if (!slug) {
+    return (
+      <Screen0>
+        <Notice>Pick or create a runner in Settings to start.</Notice>
+      </Screen0>
+    );
+  }
+
+  const refresh = () => {
+    today.reload();
+    heat.reload();
+  };
+  const doResume = async () => {
+    setResumeError(null);
+    try {
+      await resume(slug);
+      bump(); // every tab refetches
+    } catch (e) {
+      setResumeError(e instanceof ApiError ? e : new ApiError(0, String(e)));
+    }
+  };
+
+  const view = today.data;
   return (
-    <Screen eyebrow="Today" title="Today">
-      <Notice>{slug ? "Today: coming in the next step." : "Pick or create a runner in Settings to start."}</Notice>
+    <Screen0 onRefresh={refresh} refreshing={today.loading && !!view}>
+      {!view ? (
+        today.error ? <ErrorNotice error={today.error} onRetry={today.reload} /> : <Loading />
+      ) : (
+        <TodayBody
+          view={view}
+          heat={view.heat_on ? heat.data : null}
+          heatFailed={view.heat_on && !!heat.error}
+          heatLoading={view.heat_on && heat.loading && !heat.data && !heat.error}
+          onResume={doResume}
+          resumeError={resumeError}
+        />
+      )}
+    </Screen0>
+  );
+}
+
+function Screen0({ children, onRefresh, refreshing }: { children: React.ReactNode; onRefresh?: () => void; refreshing?: boolean }) {
+  return (
+    <Screen eyebrow="Today" title="Today" onRefresh={onRefresh} refreshing={refreshing}>
+      {children}
     </Screen>
   );
 }
+
+type BodyProps = {
+  view: TodayView;
+  heat: HeatView | null;
+  heatFailed: boolean;
+  heatLoading: boolean;
+  onResume: () => Promise<void>;
+  resumeError: ApiError | null;
+};
+
+function TodayBody({ view, heat, heatFailed, heatLoading, onResume, resumeError }: BodyProps) {
+  const { type } = useTheme();
+  const styles = useStyles();
+  const heatFor = (ref: string): HeatSession | undefined => heat?.sessions.find((h) => h.ref === ref);
+  const first = view.today_sessions[0] ?? null;
+
+  return (
+    <>
+      {view.status === "paused" ? (
+        <Card>
+          {view.message ? <Notice kind="warning">{view.message}</Notice> : null}
+          {resumeError ? <Notice kind="warning">{resumeError.message}</Notice> : null}
+          <PrimaryButton title="I can run again: resume today" onPress={onResume} />
+        </Card>
+      ) : null}
+      {view.status === "finished" ? <Notice>{view.message ?? "Your plan is finished."}</Notice> : null}
+
+      {view.status === "active" && view.today_sessions.length === 0 ? (
+        <StripeCard>
+          <Text style={type.sectionLabel}>{`Today, ${fmtDate(view.today)}`}</Text>
+          <Text style={type.cardTitle}>Rest day</Text>
+          <Text style={type.bodySoft}>No run planned today. Rest is part of the plan.</Text>
+        </StripeCard>
+      ) : null}
+
+      {view.status === "active"
+        ? view.today_sessions.map((s) => (
+            <TodayRun
+              key={s.ref}
+              s={s}
+              today={view.today}
+              heat={heatFor(s.ref)}
+              heatOn={view.heat_on}
+              heatFailed={heatFailed}
+              heatLoading={heatLoading}
+              attribution={heat?.attribution ?? null}
+            />
+          ))
+        : null}
+
+      {view.status === "active" && first ? (
+        <PrimaryButton title="Log today's run" onPress={() => router.push("/log")} />
+      ) : null}
+
+      {view.week ? (
+        <>
+          <Section title="This week" aside={fmtRange(view.week.start_date, view.week.end_date)} />
+          <Card tint>
+            <Text style={type.small}>{`${view.week.label} · ${view.week.phase}`}</Text>
+            <Text style={type.number}>
+              {Math.round(view.week.logged_min)}
+              <Text style={type.unit}>{` / ${Math.round(view.week.planned_min)} min`}</Text>
+            </Text>
+            <View style={styles.days}>
+              {view.days.map((d) => (
+                <DayBox key={d.date} d={d} />
+              ))}
+            </View>
+          </Card>
+        </>
+      ) : null}
+
+      <Section title="Your paces" aside="per km" />
+      <PaceTiles paces={view.paces} highlightZone={first?.zone ?? null} />
+
+      {view.next_runs.length > 0 ? (
+        <>
+          <Section title="Next runs" />
+          {view.next_runs.map((n) => {
+            const h = heatFor(n.ref);
+            return (
+              <Pressable key={n.ref} onPress={() => router.push({ pathname: "/session/[ref]", params: { ref: n.ref } })} accessibilityRole="link" accessibilityLabel={`${n.title}, open details`}>
+                <SessionCard date={n.date} title={n.title} detail={[fmtMin(n.planned_min), n.main_pace].filter(Boolean).join(" · ")} zone={n.zone}>
+                  {h && h.level_label && h.colour ? <HeatChip level={h.advice?.heat_level} label={h.level_label} colour={h.colour} /> : null}
+                </SessionCard>
+              </Pressable>
+            );
+          })}
+        </>
+      ) : null}
+
+      <Section title="Race" />
+      <StripeCard>
+        <Text style={type.cardTitle}>{`${view.race.name} · ${fmtDate(view.race.date)}`}</Text>
+        <Text style={type.bodySoft}>{`Predicted ${view.race.predicted_time} · ${view.race.race_pace}`}</Text>
+        <Text style={type.number}>
+          {view.race.days_left}
+          <Text style={type.unit}>{" days to go"}</Text>
+        </Text>
+      </StripeCard>
+    </>
+  );
+}
+
+function TodayRun({ s, today, heat, heatOn, heatFailed, heatLoading, attribution }: { s: SessionDetail; today: string; heat?: HeatSession; heatOn: boolean; heatFailed: boolean; heatLoading: boolean; attribution: string | null }) {
+  const { type, palette } = useTheme();
+  const styles = useStyles();
+  const open = () => router.push({ pathname: "/session/[ref]", params: { ref: s.ref } });
+  const hasHeat = !!heat && !!heat.level_label && !!heat.colour;
+  return (
+    <StripeCard>
+      <View style={styles.head}>
+        <Text style={[type.sectionLabel, styles.flex]}>{`Today, ${fmtDate(today)}`}</Text>
+        <ZonePill zone={s.zone} />
+      </View>
+      <Text style={type.cardTitle}>{s.title}</Text>
+      {s.main_pace ? <Text style={[type.pageTitle, styles.bigPace]}>{s.main_pace}</Text> : null}
+      <StepBar segments={s.segments} />
+      <Text style={type.small}>
+        {`${fmtMin(s.minutes)} total · ${fmtKm(s.km)}`}
+        {s.rpe_range ? ` · feel: RPE ${s.rpe_range[0]}-${s.rpe_range[1]}` : ""}
+      </Text>
+      {heatOn ? (
+        <View style={styles.heatRow}>
+          {heatFailed ? (
+            <Notice kind="warning">Weather is unavailable, so there is no heat advice right now.</Notice>
+          ) : hasHeat && heat ? (
+            <Pressable onPress={open} accessibilityRole="link" accessibilityLabel="Heat advice for today's run, open details" style={styles.heatTap}>
+              <HeatChip level={heat.advice?.heat_level} label={heat.level_label ?? ""} colour={heat.colour ?? palette.faint} />
+              <Text style={type.bodySoft}>
+                {heat.pace_adjusted ? `Heat pace ${heat.pace_adjusted}. ` : "Run by feel in this heat. "}
+                {heat.best_start ? `Cooler at ${heat.best_start}.` : ""}
+              </Text>
+              {attribution ? <Text style={type.small}>{attribution}</Text> : null}
+            </Pressable>
+          ) : heatLoading ? (
+            <Text style={type.small}>Checking the weather...</Text>
+          ) : null}
+        </View>
+      ) : null}
+      <Pressable onPress={open} accessibilityRole="link" accessibilityLabel="Session details">
+        <Text style={[type.label, { color: palette.strong }]}>Details  →</Text>
+      </Pressable>
+    </StripeCard>
+  );
+}
+
+function DayBox({ d }: { d: DayCell }) {
+  const styles = useStyles();
+  const { type } = useTheme();
+  const text = d.logged ? (d.logged.done ? `✓ ${Math.round(d.logged.minutes ?? 0)}'` : "skip") : d.session ? `${Math.round(d.session.planned_min)}'` : "rest";
+  return (
+    <View style={[styles.day, d.is_today && styles.dayToday]} accessible accessibilityLabel={`${d.dow}${d.is_today ? " today" : ""}: ${text}`}>
+      <Text style={type.small}>{d.dow}</Text>
+      <Text style={type.label}>{text}</Text>
+    </View>
+  );
+}
+
+const useStyles = makeStyles(({ palette }) => ({
+  flex: { flex: 1 },
+  head: { flexDirection: "row", alignItems: "center", gap: 8 },
+  bigPace: { fontSize: 44, lineHeight: 50 },
+  heatRow: { gap: 6, borderTopWidth: 1, borderTopColor: palette.line, paddingTop: 10 },
+  heatTap: { gap: 6 },
+  days: { flexDirection: "row", gap: 4, marginTop: 10 },
+  day: { flex: 1, alignItems: "center", paddingVertical: 6, borderRadius: 8, borderWidth: 1.5, borderColor: palette.line, backgroundColor: palette.card },
+  dayToday: { borderColor: palette.red, borderWidth: 2.5 },
+}));
