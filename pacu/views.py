@@ -17,9 +17,10 @@ from components.component3.logs import session_ref
 from components.component3.models import DONE, AdjustmentRecord, SessionLog, UpdateResult
 from components.component3.serialize import logs_from_list, record_to_dict
 from components.heat import config as H
+from components.heat.models import WeatherUnavailable
 from src.pipeline import COURSE_ORDER, INJURY_ORDER
 
-from . import config
+from . import config, heat
 from .handoff import PB_DISTANCE_KM, out_of_range, pb_hms, predicted_times_s, typical_error_min
 from .labels import ACTION_NAMES, WEEKDAYS, rule_label
 from .runner import PRESET_NAMES, PRESETS, Runner, current_week, is_paused, preset_logs, slug
@@ -399,4 +400,44 @@ def today_view(r: Runner, res: UpdateResult) -> dict[str, Any]:
                                      "dow": WEEKDAYS[x.weekday][:3], "title": x.title, "zone": x.main_zone,
                                      "planned_min": x.minutes,
                                      "main_pace": fmt_pace(m.pace_s_per_km) if m is not None else None})
+    return out
+
+
+def _heat_levels() -> list[dict[str, Any]]:
+    bounds = (None, *H.LEVEL_BOUNDS, None)
+    return [{"level": n, "label": H.LEVEL_LABELS[n], "colour": H.LEVEL_COLOURS[n],
+             "lower": bounds[n - 1], "upper": bounds[n]} for n in sorted(H.LEVEL_LABELS)]
+
+
+def heat_view(r: Runner, res: UpdateResult, prov, indoor_refs: frozenset[str] = frozenset()) -> dict[str, Any]:
+    """Heat card and hour strip for the current week's runs (Today and Session detail).
+    Heat off: no sessions. Weather down: advice falls back to effort guidance (W2), hours are empty."""
+    out: dict[str, Any] = {"on": r.heat_on, "city": r.home_city, "usual_run_time": r.usual_run_time,
+                           "baseline_wbgt": None, "attribution": H.ATTRIBUTION,
+                           "levels": _heat_levels(), "sessions": []}
+    week = current_week(res)
+    if not r.heat_on or week is None:
+        return out
+    advice = heat.week_advice(r, res, week, prov, indoor_refs)
+    out["baseline_wbgt"] = (r.heat_baseline or {}).get("wbgt")
+    for s in week.runs:
+        ref = session_ref(week, s)
+        if ref not in advice:
+            continue
+        adv = advice[ref]
+        try:
+            hours = heat.hourly_wbgt(r, prov, s.date) if adv is not None else []
+        except WeatherUnavailable:
+            hours = []
+        lvl = adv.heat_level if adv is not None else None
+        out["sessions"].append({
+            "ref": ref, "date": s.date.isoformat(), "treadmill": adv is None,
+            "advice": adv.to_dict() if adv is not None else None,
+            "level_label": H.LEVEL_LABELS.get(lvl) if lvl else None,
+            "colour": H.LEVEL_COLOURS.get(lvl) if lvl else None,
+            "pace_original": fmt_pace(adv.pace_target_original) if adv and adv.pace_target_original else None,
+            "pace_adjusted": fmt_pace(adv.pace_target_adjusted) if adv and adv.pace_target_adjusted else None,
+            "paces_adjusted": {z: fmt_pace(p) for z, p in adv.paces_adjusted.items()} if adv else {},
+            "best_start": f"{adv.best_start:%H:%M}" if adv and adv.best_start else None,
+            "hours": hours})
     return out

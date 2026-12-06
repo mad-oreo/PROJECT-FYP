@@ -12,6 +12,7 @@ from components.heat import config as H
 from components.heat.advice import advise
 from components.heat.attach import attach_weather
 from components.heat.baseline import baseline_wbgt
+from components.heat.levels import heat_level
 from components.heat.location import make_location
 from components.heat.models import HeatAdvice, Location, WeatherUnavailable
 from components.heat.provider import WeatherProvider, geocode, make_provider
@@ -107,3 +108,21 @@ def describe(adv: Optional[HeatAdvice]) -> dict[str, Any]:
     return {"Heat": lvl, "WBGT": f"{adv.wbgt_mean:.1f} (max {adv.wbgt_max:.1f})" if adv.wbgt_mean is not None else "-",
             "Target": target, "Cooler time": f"{adv.best_start:%H:%M} (L{adv.best_level})" if adv.best_start else "",
             "Options": "; ".join(adv.swap_options), "Weather": src}
+
+
+def clear_home(runner: Runner) -> None:
+    """Turn the Heat Engine off for this runner: forget the home location and the W6 baseline."""
+    runner.home_city = runner.home_lat = runner.home_lon = None
+    runner.heat_baseline = None
+
+
+def hourly_wbgt(runner: Runner, prov: WeatherProvider, day: date) -> list[dict[str, Any]]:
+    """WBGT and level for each allowed start hour (W9 range) on one day, for the hour strip.
+    [] when heat is off; WeatherUnavailable propagates."""
+    loc = home(runner)
+    if loc is None:
+        return []
+    series = add_wbgt(prov.series(loc, day, day))
+    lo, hi = H.ALLOWED_RUN_HOURS
+    return [{"hour": f"{h.time:%H:00}", "wbgt": round(h.wbgt_c, 1), "level": heat_level(h.wbgt_c)}
+            for h in series.hours if h.wbgt_c is not None and h.time.date() == day and lo <= h.time.hour <= hi]
