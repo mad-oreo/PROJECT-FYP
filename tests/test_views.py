@@ -17,6 +17,7 @@ from pacu.entries import logs_from_entries
 from pacu.handoff import RunnerProfile, pb_hms, predicted_times_s, typical_error_min
 from pacu.labels import ACTION_NAMES
 from pacu.runner import PRESETS, Runner, current_week, preset_logs
+from pacu.views import _session_detail
 from pacu.views import (adjustments_view, meta_view, plan_view, prediction_view, record_view, runner_view,
                         setup_view, week_view)
 from personas.loader import all_personas
@@ -157,6 +158,14 @@ def test_plan_view_shows_what_was_run_and_c3_changes():
     assert [p["km"] for p in v["km_series"]["ran"]] == [h.actual_km for h in res.state.history]
     assert any(w["c3_changes"] and all(c.startswith("C3:") for c in w["c3_changes"]) for w in v["weeks"])
     json.dumps(v)
+
+
+def test_plan_view_sessions_carry_main_pace():
+    r = planned_runner(); res = r.update(); v = plan_view(r, res)
+    for pw, w in zip(v["weeks"], res.plan.weeks):
+        for sd, s in zip(pw["sessions"], w.sessions):
+            assert sd["main_pace"] == _session_detail(w, s)["main_pace"]
+    assert any(sd["main_pace"] for pw in v["weeks"] for sd in pw["sessions"])
 
 
 def test_plan_view_labels_c3_changes():

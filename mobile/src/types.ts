@@ -140,6 +140,7 @@ export type PlanSession = {
   notes: Msg[];
   ref: string; // session reference used by the week log
   rule_labels: string[]; // plain names of rule_trace
+  main_pace: string | null; // pace of the main segment, "m:ss/km"
 };
 
 export type PlanWeek = {

@@ -161,7 +161,8 @@ def plan_view(r: Runner, res: UpdateResult) -> dict[str, Any]:
     weeks = []
     for w in plan.weeks:
         d = week_to_dict(w)
-        d["sessions"] = [{**sd, "ref": session_ref(w, s), "rule_labels": [rule_label(x) for x in s.rule_trace]}
+        d["sessions"] = [{**sd, "ref": session_ref(w, s), "rule_labels": [rule_label(x) for x in s.rule_trace],
+                          "main_pace": _main_pace(s)}
                          for sd, s in zip(d["sessions"], w.sessions)]
         d["c3_changes"] = [t for t in w.rule_trace if t.startswith("C3:")]
         d["c3_labels"] = [rule_label(t.split(":", 1)[1]) for t in d["c3_changes"]]
@@ -338,12 +339,16 @@ def _main_segment(s) -> Any:
     return segs[0] if segs else (s.segments[0] if s.segments else None)
 
 
-def _session_detail(w: Week, s) -> dict[str, Any]:
+def _main_pace(s) -> Optional[str]:
     main = _main_segment(s)
+    return fmt_pace(main.pace_s_per_km) if main is not None else None
+
+
+def _session_detail(w: Week, s) -> dict[str, Any]:
     return {"ref": session_ref(w, s), "date": s.date.isoformat(), "dow": WEEKDAYS[s.weekday][:3],
             "title": s.title, "zone": s.main_zone, "minutes": s.minutes, "km": s.km,
             "target_rpe": s.target_rpe, "rpe_range": _rpe_range(s.main_zone),
-            "main_pace": fmt_pace(main.pace_s_per_km) if main is not None else None,
+            "main_pace": _main_pace(s),
             "segments": [{"kind": g.kind, "minutes": g.minutes, "km": g.km, "zone": g.zone,
                           "pace": fmt_pace(g.pace_s_per_km)} for g in s.segments]}
 

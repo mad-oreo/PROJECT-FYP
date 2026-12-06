@@ -12,6 +12,43 @@ import type { Msg, PlanSession, PlanView, PlanWeek } from "@/types";
 import { Card, ErrorNotice, Loading, Notice, Pill, Screen, Section, SessionCard, StepFirst } from "@/ui";
 import { useLoad } from "@/useLoad";
 
+// --- page ---------------------------------------------------------------------------------------
+
+export default function PlanTab() {
+  const { slug, serverUrl, meta, metaError, reloadMeta } = useSession();
+  const { data, error, loading, reload } = useLoad(getPlan);
+
+  let body: React.ReactNode;
+  if (!slug) {
+    body = <Notice>Pick or create a runner in Settings to start.</Notice>;
+  } else if (metaError && !meta) {
+    body = <ErrorNotice error={metaError} onRetry={reloadMeta} />;
+  } else if (error && !data) {
+    // 409 "Do 2 · Plan setup first." is a prompt for the earlier step, not a failure.
+    body =
+      error.status === 409 ? (
+        <StepFirst message={error.message} hint="Build your plan first: Settings, then Rebuild plan." />
+      ) : (
+        <ErrorNotice error={error} onRetry={reload} />
+      );
+  } else if (!data) {
+    body = <Loading />;
+  } else {
+    // Another runner or server remounts the view, so no expanded week carries over.
+    body = (
+      <>
+        {error ? <ErrorNotice error={error} onRetry={reload} /> : null /* a failed refresh, old data still shown */}
+        <PlanBody key={`${serverUrl}|${slug}`} plan={data} />
+      </>
+    );
+  }
+  return (
+    <Screen eyebrow="Plan" title="Training plan" onRefresh={slug ? reload : undefined} refreshing={loading && !!data}>
+      {body}
+    </Screen>
+  );
+}
+
 // --- plan ---------------------------------------------------------------------------------------
 
 function Notes({ items, kind }: { items: Msg[]; kind: "warning" | "info" }) {
@@ -32,8 +69,10 @@ function PlanBody({ plan }: { plan: PlanView }) {
   const f = plan.facts;
   const weeks = plan.weeks;
   const currentIndex = weeks.findIndex((w) => w.is_current);
-  const [picked, setPicked] = useState<number | null>(null);
-  const at = picked ?? (currentIndex >= 0 ? currentIndex : 0);
+  // The pick is kept by start date; a date no longer in the plan falls back to the current week, then week 0.
+  const [pickedDate, setPickedDate] = useState<string | null>(null);
+  const pickedIndex = pickedDate ? weeks.findIndex((w) => w.start_date === pickedDate) : -1;
+  const at = pickedIndex >= 0 ? pickedIndex : currentIndex >= 0 ? currentIndex : 0;
   const week: PlanWeek | undefined = weeks[at];
   // Km run by week start (a lookup for display, nothing is calculated).
   const ran = useMemo(() => {
@@ -52,11 +91,11 @@ function PlanBody({ plan }: { plan: PlanView }) {
         <KmChart
           weeks={weeks.map((w) => w.km)}
           ran={weeks.map((w) => ran.get(w.start_date) ?? null)}
-          currentIndex={currentIndex >= 0 ? currentIndex : null}
+          currentIndex={at}
           eased={weeks.map((w) => w.c3_changes.length > 0)}
           phases={weeks.map((w) => capitalize(w.pacu_phase.slice(0, 2)))}
           labels={weeks.map((w) => w.label)}
-          onSelect={setPicked}
+          onSelect={(i) => setPickedDate(weeks[i].start_date)}
         />
         <View style={styles.legend}>
           <LegendItem color={palette.periwinkle} text="Planned" />
@@ -117,9 +156,7 @@ function SessionRow({ s }: { s: PlanSession }) {
   const styles = useStyles();
   const { type } = useTheme();
   const [open, setOpen] = useState(false);
-  // The pace of the segment in the session's main zone, as the server wrote it.
-  const seg = s.segments.find((g) => g.zone === s.main_zone) ?? s.segments[0];
-  const facts = [fmtMin(s.minutes), seg ? `${seg.pace}` : null].filter((x): x is string => x !== null);
+  const facts = [fmtMin(s.minutes), s.main_pace].filter((x): x is string => x !== null);
   return (
     <SessionCard date={s.date} title={s.title} detail={facts.join(" · ")} amount={fmtKm(s.km)} zone={s.main_zone} highlight={s.slot === "LONG" || s.slot === "RACE"}>
       {s.rule_labels.length > 0 ? (
