@@ -21,16 +21,19 @@ type KmChartProps = {
   eased?: boolean[];
   /** Phase letter under each bar ("base", "build"...), null for none. */
   phases?: (string | null)[];
+  /** Week names for the axis and screen readers; falls back to 1, 2, 3... Plan labels can restart after a re-plan. */
+  labels?: string[];
   /** Tap a bar to pick that week. */
   onSelect?: (index: number) => void;
 };
 
-/** Planned km per week as bars, the km run as a navy bar inside each. */
-export function KmChart({ weeks, ran, currentIndex, eased, phases, onSelect }: KmChartProps) {
+/** Planned km per week as bars, with the km run as a navy bar beside each (both scaled to the same maximum). */
+export function KmChart({ weeks, ran, currentIndex, eased, phases, labels, onSelect }: KmChartProps) {
   const styles = useStyles();
   const { palette, type } = useTheme();
   const max = Math.max(1, ...weeks, ...ran.map((v) => v ?? 0));
-  const label = `Planned km per week: ${weeks.map((k, i) => `week ${i + 1} ${k}${ran[i] != null ? `, ran ${ran[i]}` : ""}${eased?.[i] ? ", eased" : ""}`).join("; ")}.`;
+  const name = (i: number) => labels?.[i] ?? String(i + 1);
+  const label = `Planned km per week: ${weeks.map((k, i) => `week ${name(i)} ${k}${ran[i] != null ? `, ran ${ran[i]}` : ""}${eased?.[i] ? ", eased" : ""}`).join("; ")}.`;
   return (
     <View accessible accessibilityLabel={label} style={styles.kmRow}>
       {weeks.map((km, i) => {
@@ -40,15 +43,15 @@ export function KmChart({ weeks, ran, currentIndex, eased, phases, onSelect }: K
           <View style={styles.kmCol}>
             <View style={styles.dotSlot}>{eased?.[i] ? <View style={[styles.dot, { backgroundColor: palette.amber }]} /> : null}</View>
             <View style={styles.kmTrack}>
-              <View style={[styles.kmBar, { height: Math.max(2, (km / max) * CHART_H), backgroundColor: current ? palette.red : palette.periwinkle }]}>
-                {r != null && r > 0 ? <View style={[styles.kmRan, { height: (r / max) * CHART_H }]} /> : null}
-              </View>
+              <View style={[styles.kmBar, { height: Math.max(2, (km / max) * CHART_H), backgroundColor: current ? palette.red : palette.periwinkle }]} />
+              <View style={[styles.kmBar, styles.kmRanBar, r != null && r > 0 ? { height: Math.max(2, (r / max) * CHART_H) } : styles.kmNone]} />
             </View>
-            <Text style={[type.small, styles.axis]} numberOfLines={1}>{phases?.[i] ?? ""}</Text>
+            <Text style={[type.small, styles.axis]} numberOfLines={1}>{name(i)}</Text>
+            {phases ? <Text style={[type.small, styles.axis]} numberOfLines={1}>{phases[i] ?? ""}</Text> : null}
           </View>
         );
         return onSelect ? (
-          <Pressable key={i} accessibilityRole="button" accessibilityLabel={`Week ${i + 1}, ${km} km planned`} onPress={() => onSelect(i)} style={styles.kmCell}>
+          <Pressable key={i} accessibilityRole="button" accessibilityLabel={`Week ${name(i)}, ${km} km planned`} onPress={() => onSelect(i)} style={styles.kmCell}>
             {bar}
           </Pressable>
         ) : (
@@ -143,9 +146,10 @@ const useStyles = makeStyles(({ palette }) => ({
   kmCol: { alignItems: "center" },
   dotSlot: { height: 10, justifyContent: "center" },
   dot: { width: 7, height: 7, borderRadius: 4 },
-  kmTrack: { height: CHART_H, width: "100%", justifyContent: "flex-end" },
-  kmBar: { width: "100%", borderWidth: 1.5, borderColor: palette.outlineColor, borderRadius: 4, justifyContent: "flex-end", overflow: "hidden" },
-  kmRan: { width: "100%", backgroundColor: palette.strong },
+  kmTrack: { height: CHART_H, width: "100%", flexDirection: "row", alignItems: "flex-end", gap: 1 },
+  kmBar: { flex: 1, borderWidth: 1.5, borderColor: palette.outlineColor, borderRadius: 3 },
+  kmNone: { height: 0, borderWidth: 0 },
+  kmRanBar: { backgroundColor: palette.strong },
   axis: { fontSize: 10, lineHeight: 14, marginTop: 3, textAlign: "center" },
   pairTrack: { height: CHART_H, flexDirection: "row", alignItems: "flex-end", gap: 2 },
   pairBar: { flex: 1, borderWidth: 1.5, borderColor: palette.outlineColor, borderRadius: 3 },
