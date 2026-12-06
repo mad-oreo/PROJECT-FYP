@@ -122,8 +122,10 @@ Today / Plan / Log / Adapt, and the Predict and Setup steps are onboarding. It i
 API-tested; nobody has run it on a phone yet. Use a new runner name.
 
 1. **First open, onboarding.** Settings, New runner, Create. The app opens Predict (fill the 11 inputs,
-   tap *Predict my race times*), then Set up (*Build my plan*), then Heat. Look for: each step leads to the
-   next, and Heat has a skip. Settings also has *Redo prediction* and *Rebuild plan* (replace warning).
+   tap *Predict my race times*), then Set up (*Build my plan*), then Heat. On the Heat step enter a home city
+   (for example Kuala Lumpur) and a usual start time and save; do not skip, so steps 2 and 3 show heat
+   (needs internet). Look for: each step leads to the
+   next, and Heat can be skipped (not in this run). Settings also has *Redo prediction* and *Rebuild plan* (replace warning).
 2. **Today.** Look for: today's run with its main pace in large type, the zone-coloured step bar, the
    week's minutes and days, the five paces, the next runs, race countdown and predicted time. With heat
    on, a one-line heat summary.
