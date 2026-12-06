@@ -76,6 +76,10 @@ function FullRun({ s, h }: { s: SessionDetail; h?: HeatSession }) {
   const styles = useStyles();
   const adv = h?.advice ?? null;
   const showHeat = !!adv;
+  const effort = !!adv?.effort_mode;
+  // Effort mode has no pace target; a zone missing from paces_adjusted shows a dash, never the plan pace.
+  const heatCell = (zone: string | null) =>
+    effort ? (adv?.rpe_range ? `By feel · RPE ${adv.rpe_range[0]}–${adv.rpe_range[1]}` : "By feel") : (zone && h?.paces_adjusted[zone]) || "–";
   return (
     <Card title={s.title} aside={fmtDate(s.date)}>
       <View style={styles.row}>
@@ -99,12 +103,14 @@ function FullRun({ s, h }: { s: SessionDetail; h?: HeatSession }) {
               <Text style={type.small}>{`${fmtMin(g.minutes)} · ${fmtKm(g.km)}${g.zone ? ` · ${g.zone}` : ""}`}</Text>
             </View>
             <Text style={[type.label, styles.cPace]}>{g.pace}</Text>
-            {showHeat ? <Text style={[type.label, styles.cPace]}>{(g.zone && h?.paces_adjusted[g.zone]) || g.pace}</Text> : null}
+            {showHeat ? <Text style={[type.label, styles.cPace]}>{heatCell(g.zone)}</Text> : null}
           </View>
         ))}
       </View>
       <Text style={type.small}>
-        {showHeat
+        {effort
+          ? `Paces per km. ${adv?.user_message || "No pace target in this heat: run by feel."}`
+          : showHeat
           ? `Paces per km. "In heat" is the plan pace slowed for the weather${adv?.planned_start ? ` at ${adv.planned_start}` : ""}.`
           : "Paces per km."}
       </Text>
