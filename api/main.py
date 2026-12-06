@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import threading
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, time
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterator, Optional
@@ -24,15 +24,16 @@ from components.component2 import generate_plan
 from components.component2.serialize import parse_duration
 from components.heat.models import WeatherUnavailable
 from pacu import config, heat
-from pacu.entries import logs_from_entries
+from pacu.entries import log_from_day_entry, logs_from_entries
 from pacu.handoff import (RunnerProfile, build_plan_inputs, load_model, pb_minutes_from_hms,
                           predict_marathon_min, predicted_times_s)
 from pacu.runner import Runner, current_week, is_paused, list_runners
 from pacu.runner import slug as to_slug
-from pacu.views import (adjustments_view, meta_view, plan_view, prediction_view, record_view, runner_view,
-                        setup_view, week_view)
+from components.component3.serialize import logs_from_list
+from pacu.views import (adjustments_view, heat_view, meta_view, plan_view, prediction_view, record_view,
+                        runner_view, setup_view, today_view, week_view)
 
-from .schemas import PlanIn, ProfileIn, RunnerIn, WeekIn
+from .schemas import DayIn, HeatIn, PlanIn, ProfileIn, RunnerIn, WeekIn
 
 NO_PREDICTION = "Do 1 · Prediction first."
 NO_PLAN = "Do 2 · Plan setup first."
@@ -106,7 +107,7 @@ def _update(r: Runner) -> Any:
 
 def create_app(data_dir: Optional[Path] = None) -> FastAPI:
     app = FastAPI(title="PACU API", version="1")
-    app.add_middleware(CORSMiddleware, allow_origins=DEV_WEB_ORIGINS, allow_methods=["GET", "POST"],
+    app.add_middleware(CORSMiddleware, allow_origins=DEV_WEB_ORIGINS, allow_methods=["GET", "POST", "PUT"],
                        allow_headers=["Content-Type"])
     store = Store(data_dir)
 
@@ -267,12 +268,72 @@ def create_app(data_dir: Optional[Path] = None) -> FastAPI:
             r.save(store.dir)
             return week_view(r, new)
 
+    # --- today, day log, heat --------------------------------------------------------------------
+
+    @app.get("/runners/{slug}/today")
+    def get_today(slug: str) -> dict[str, Any]:
+        with store.lock:
+            r = store.load(slug)
+            return today_view(r, _update(r))
+
+    @app.post("/runners/{slug}/day")
+    def post_day(slug: str, body: DayIn) -> dict[str, Any]:
+        with store.lock:
+            r = store.load(slug)
+            res = _update(r)
+            week = current_week(res)
+            if week is None:
+                raise HTTPException(409, "No week left to log.")
+            with engine_errors():
+                log = log_from_day_entry(week, body.model_dump())
+                if r.heat_on:
+                    log = heat.attach(r, [log], store.heat_provider())[0]
+                new = r.save_day_log(res, log)
+            r.save(store.dir)  # only now: any ValueError above left the file untouched
+            return today_view(r, new)
+
+    @app.post("/runners/{slug}/next-day")
+    def post_next_day(slug: str) -> dict[str, Any]:
+        with store.lock:
+            r = store.load(slug)
+            res = _update(r)
+            try:
+                new = r.next_day(res)
+            except ValueError as e:  # a state conflict: the week must be closed first
+                raise HTTPException(409, str(e)) from None
+            r.save(store.dir)
+            return today_view(r, new)
+
+    @app.get("/runners/{slug}/heat")
+    def get_heat(slug: str, indoor: str = "") -> dict[str, Any]:
+        with store.lock:
+            r = store.load(slug)
+            res = _update(r)
+            before = r.heat_baseline
+            refs = frozenset(x.strip() for x in indoor.split(",") if x.strip())
+            out = heat_view(r, res, store.heat_provider(), refs)
+            if r.heat_baseline != before:
+                r.save(store.dir)
+            return out
+
+    @app.put("/runners/{slug}/heat")
+    def put_heat(slug: str, body: HeatIn) -> dict[str, Any]:
+        with store.lock:
+            r = store.load(slug)
+            if body.city is None or not body.city.strip():
+                heat.clear_home(r)
+            else:
+                heat.set_home(r, body.city.strip(), time.fromisoformat(body.usual_run_time))
+            r.save(store.dir)  # a WeatherUnavailable from set_home left the file untouched
+            return runner_view(r)
+
     # --- 5 adjustments ------------------------------------------------------------------------
 
     @app.get("/runners/{slug}/adjustments")
     def get_adjustments(slug: str) -> dict[str, Any]:
         with store.lock:
-            return adjustments_view(_update(store.load(slug)))
+            r = store.load(slug)
+            return adjustments_view(_update(r), logs_from_list(r.logs))
 
     return app
 

@@ -447,3 +447,164 @@ def test_a_bug_is_not_reported_as_bad_input(client, tmp_path, monkeypatch):
     # outside the engine calls a ValueError is a server fault: the test client re-raises it as a 500
     quiet = TestClient(main.create_app(data_dir=tmp_path), raise_server_exceptions=False)
     assert quiet.get("/runners/test-runner/week").status_code == 500
+
+
+# --- daily use: today, day, next-day, heat, adjustments ------------------------------------
+
+from datetime import date as _date, datetime as _dt, time as _time, timedelta as _td  # noqa: E402
+
+from components.component3.logs import session_ref  # noqa: E402
+from components.heat.location import make_location as _make_location  # noqa: E402
+from components.heat.models import HourlyWeather, Location, WeatherSeries, WeatherUnavailable  # noqa: E402
+from pacu.runner import current_week  # noqa: E402
+
+_KL = _make_location("Kuala Lumpur, Malaysia", 3.1, 101.7)
+
+
+class _StubProvider:
+    def series(self, loc, start, end):
+        hrs, d = [], start
+        while d <= end:
+            hrs += [HourlyWeather(_dt.combine(d, _time(h)), 30.0, 70.0, 24.0, 1.0, 500.0, 1010.0,
+                                  wbgt_c=24.0 + (h - 12) * 0.2) for h in range(24)]
+            d += _td(days=1)
+        return WeatherSeries(_KL, hrs, "fixture")
+
+
+def _stub_heat(monkeypatch):
+    monkeypatch.setattr(heat, "provider", lambda *a, **k: _StubProvider())
+    monkeypatch.setattr("pacu.heat.geocode", lambda city: Location("Kuala Lumpur, Malaysia", 3.1, 101.7))
+
+
+def _first(r):
+    res = r.update()
+    week = current_week(res)
+    s = sorted(week.runs, key=lambda x: x.date)[0]
+    return res, week, s, session_ref(week, s)
+
+
+def _at_first_run(tmp_path):
+    """Runner file saved with the clock on the first planned run; returns (ref, date)."""
+    r = make_runner()
+    res, week, s, ref = _first(r)
+    while r.today_date < s.date:
+        res = r.next_day(res)
+    r.save(tmp_path)
+    return ref, s.date
+
+
+def _day(ref, d, **over):
+    return {"ref": ref, "date": None, "done": True, "minutes": 30.0, "km": 5.0, "rpe": 4, **over}
+
+
+def test_today_route(client, tmp_path):
+    make_runner().save(tmp_path)
+    j = client.get("/runners/test-runner/today").json()
+    assert j["status"] == "active" and "today_sessions" in j and "days" in j
+
+
+def test_day_route_saves_and_replaces(client, tmp_path):
+    ref, d = _at_first_run(tmp_path)
+    r1 = client.post("/runners/test-runner/day", json=_day(ref, d, minutes=30.0))
+    assert r1.status_code == 200 and "today_sessions" in r1.json()
+    assert client.post("/runners/test-runner/day", json=_day(ref, d, minutes=40.0)).status_code == 200
+    mine = [l for l in Runner.load(tmp_path / "test-runner.json").logs if l["planned_session_ref"] == ref]
+    assert len(mine) == 1 and mine[0]["minutes"] == 40.0
+    sk = client.post("/runners/test-runner/day", json={"ref": ref, "done": False})
+    assert sk.status_code == 200
+
+
+def test_day_route_future_date_400_file_unchanged(client, tmp_path):
+    make_runner().save(tmp_path)  # clock at week start; extra run dated later is in the future
+    p = tmp_path / "test-runner.json"
+    before = p.read_bytes()
+    r = Runner.load(p)
+    future = (r.today_date + _td(days=2)).isoformat()
+    resp = client.post("/runners/test-runner/day", json={"ref": None, "date": future, "done": True,
+                                                          "minutes": 30.0, "km": 5.0, "rpe": 4})
+    assert resp.status_code == 400
+    bad_ref = client.post("/runners/test-runner/day", json={"ref": "W9-2030-01-01", "done": False})
+    assert bad_ref.status_code == 400 and "W9-2030-01-01" in bad_ref.json()["detail"]
+    assert p.read_bytes() == before
+
+
+def test_next_day_409_at_week_end_file_unchanged(client, tmp_path):
+    r = make_runner()
+    res = r.update()
+    week = current_week(res)
+    while r.today_date < week.end_date:
+        res = r.next_day(res)
+    r.save(tmp_path)
+    p = tmp_path / "test-runner.json"
+    before = p.read_bytes()
+    resp = client.post("/runners/test-runner/next-day")
+    assert resp.status_code == 409 and "check-in" in resp.json()["detail"]
+    assert p.read_bytes() == before
+    make_runner().save(tmp_path)
+    assert client.post("/runners/test-runner/next-day").status_code == 200
+
+
+def test_heat_put_then_get(client, tmp_path, monkeypatch):
+    _stub_heat(monkeypatch)
+    make_runner().save(tmp_path)
+    put = client.put("/runners/test-runner/heat", json={"city": "Kuala Lumpur", "usual_run_time": "07:00"})
+    assert put.status_code == 200
+    saved = Runner.load(tmp_path / "test-runner.json")
+    assert saved.heat_on and saved.usual_run_time == "07:00"
+    j = client.get("/runners/test-runner/heat").json()
+    assert j["on"] is True and j["city"] == "Kuala Lumpur, Malaysia" and "levels" in j
+    assert Runner.load(tmp_path / "test-runner.json").heat_baseline is not None  # saved after the GET
+
+
+def test_heat_put_null_turns_off(client, tmp_path, monkeypatch):
+    _stub_heat(monkeypatch)
+    make_runner().save(tmp_path)
+    client.put("/runners/test-runner/heat", json={"city": "Kuala Lumpur"})
+    assert client.put("/runners/test-runner/heat", json={"city": None}).status_code == 200
+    assert not Runner.load(tmp_path / "test-runner.json").heat_on
+    client.put("/runners/test-runner/heat", json={"city": "Kuala Lumpur"})
+    assert client.put("/runners/test-runner/heat", json={"city": "  "}).status_code == 200
+    assert not Runner.load(tmp_path / "test-runner.json").heat_on
+    assert client.put("/runners/test-runner/heat", json={"city": None, "usual_run_time": "7am"}).status_code == 400
+
+
+def test_heat_put_unknown_city_503_file_unchanged(client, tmp_path, monkeypatch):
+    def down(city):
+        raise WeatherUnavailable("no such city")
+    monkeypatch.setattr("pacu.heat.geocode", down)
+    make_runner().save(tmp_path)
+    p = tmp_path / "test-runner.json"
+    before = p.read_bytes()
+    assert client.put("/runners/test-runner/heat", json={"city": "Nowhere"}).status_code == 503
+    assert p.read_bytes() == before
+
+
+def test_heat_get_off_is_200(client, tmp_path):
+    make_runner().save(tmp_path)
+    j = client.get("/runners/test-runner/heat").json()
+    assert j["on"] is False and j["sessions"] == []
+
+
+def test_adjustments_has_days(client, tmp_path):
+    ref, d = _at_first_run(tmp_path)
+    assert client.get("/runners/test-runner/adjustments").json()["days"] == []
+    client.post("/runners/test-runner/day", json=_day(ref, d, minutes=33.0))
+    j = client.get("/runners/test-runner/adjustments").json()
+    assert "days" in j and isinstance(j["days"], list)
+    assert any("33" in str(x) for x in j["days"]) or j["days"] == []  # rows exist only for closed weeks
+
+
+def test_day_entry_rejects_unplanned_ref():
+    from pacu.entries import log_from_day_entry
+    _, week, s, ref = _first(make_runner())
+    with pytest.raises(ValueError, match="W9-2030-01-01"):
+        log_from_day_entry(week, {"ref": "W9-2030-01-01", "done": False})
+    with pytest.raises(ValueError, match="start_time"):
+        log_from_day_entry(week, {"ref": ref, "done": True, "minutes": 30, "start_time": "6am"})
+    assert log_from_day_entry(week, {"ref": ref, "done": True, "minutes": 30, "rpe": 4, "start_time": "06:30"}).start_time
+
+
+def test_cors_allows_put(client):
+    r = client.options("/runners/x/heat", headers={"Origin": "http://localhost:8082",
+                                                   "Access-Control-Request-Method": "PUT"})
+    assert "PUT" in r.headers["access-control-allow-methods"]

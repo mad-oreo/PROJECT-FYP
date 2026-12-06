@@ -6,7 +6,7 @@ decided by pacu and Components 1-3 (their ValueError becomes a 400 in ``api.main
 from __future__ import annotations
 
 import math
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Optional
 
 from pydantic import BaseModel, Field, StrictBool, field_validator
@@ -106,3 +106,44 @@ class WeekIn(BaseModel):
     extra_run: Optional[ExtraRunIn] = None
     recovery_answers: RecoveryAnswers = Field(default_factory=_default_answers)
     pain: bool = False
+
+
+def _hhmm(v: Optional[str]) -> Optional[str]:
+    """A clock time as HH:MM (a format bound only)."""
+    if v is None:
+        return v
+    try:
+        datetime.strptime(v, "%H:%M")
+    except ValueError:
+        raise ValueError("must be a time like 06:30 (HH:MM)") from None
+    return v
+
+
+class DayIn(BaseModel):
+    """One run saved on the day. ``ref`` None = an extra run (needs ``date``, YYYY-MM-DD)."""
+
+    ref: Optional[str] = None
+    date: Optional[str] = None
+    done: StrictBool
+    minutes: Optional[Finite] = None
+    km: Optional[Finite] = None
+    rpe: Optional[int] = None
+    start_time: Optional[str] = None
+    indoor: bool = False
+
+    @field_validator("start_time")
+    @classmethod
+    def _start_time(cls, v: Optional[str]) -> Optional[str]:
+        return _hhmm(v)
+
+
+class HeatIn(BaseModel):
+    """Home city for the Heat Engine; ``city`` None or blank turns it off."""
+
+    city: Optional[str] = None
+    usual_run_time: str = "06:30"
+
+    @field_validator("usual_run_time")
+    @classmethod
+    def _run_time(cls, v: str) -> str:
+        return _hhmm(v) or v
