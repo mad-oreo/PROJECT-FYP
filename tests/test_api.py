@@ -608,3 +608,18 @@ def test_cors_allows_put(client):
     r = client.options("/runners/x/heat", headers={"Origin": "http://localhost:8082",
                                                    "Access-Control-Request-Method": "PUT"})
     assert "PUT" in r.headers["access-control-allow-methods"]
+
+
+@pytest.mark.parametrize("bad", ["6:30", "06:30:15", "7am", "25:00"])
+def test_heat_put_loose_time_is_400_file_unchanged(client, tmp_path, monkeypatch, bad):
+    _stub_heat(monkeypatch)
+    make_runner().save(tmp_path)
+    p = tmp_path / "test-runner.json"
+    before = p.read_bytes()
+    assert client.put("/runners/test-runner/heat", json={"city": "Kuala Lumpur", "usual_run_time": bad}).status_code == 400
+    assert p.read_bytes() == before
+
+
+def test_day_start_time_loose_is_400(client, tmp_path):
+    ref, d = _at_first_run(tmp_path)
+    assert client.post("/runners/test-runner/day", json=_day(ref, d, start_time="6:30")).status_code == 400

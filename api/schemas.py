@@ -6,7 +6,7 @@ decided by pacu and Components 1-3 (their ValueError becomes a 400 in ``api.main
 from __future__ import annotations
 
 import math
-from datetime import date, datetime
+from datetime import date, time
 from typing import Annotated, Optional
 
 from pydantic import BaseModel, Field, StrictBool, field_validator
@@ -113,7 +113,9 @@ def _hhmm(v: Optional[str]) -> Optional[str]:
     if v is None:
         return v
     try:
-        datetime.strptime(v, "%H:%M")
+        if len(v) != 5:  # strict HH:MM: "6:30" and "06:30:15" are refused
+            raise ValueError
+        time.fromisoformat(v)
     except ValueError:
         raise ValueError("must be a time like 06:30 (HH:MM)") from None
     return v
