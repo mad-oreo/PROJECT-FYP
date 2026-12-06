@@ -1,5 +1,5 @@
-// Step 4, Week: log the week, check in, and (when the plan is paused) resume or submit a rest week
-// (Streamlit page 4). The server decides everything: which week is next, what the presets contain,
+// The whole-week log form: log the week, check in, and (when the plan is paused) resume or submit a rest week
+// (Streamlit page 4). A component, not a screen: the Log tab draws the Screen around it. The server decides everything: which week is next, what the presets contain,
 // whether a log is valid, what Component 3 does with it. The phone sends what the runner typed and
 // shows the reply; it adds up nothing and checks no range (only "is this text a number").
 import React, { useEffect, useRef, useState } from "react";
@@ -11,7 +11,7 @@ import { RecordCard, recordKey } from "@/RecordCard";
 import { useSession } from "@/session";
 import { fonts, makeStyles, useTheme } from "@/theme";
 import type { CodeName, Entry, Meta, RecordView, WeekBody, WeekSubmitResult, WeekView } from "@/types";
-import { Card, Choice, ErrorNotice, Field, Loading, Notice, PrimaryButton, Row, Scale, Screen, SessionCard, Stat, StepFirst, StripeCard, ToggleRow } from "@/ui";
+import { Card, Choice, ErrorNotice, Field, Loading, Notice, PrimaryButton, Row, Scale, SessionCard, Stat, StepFirst, StripeCard, ToggleRow } from "@/ui";
 import { useLoad } from "@/useLoad";
 
 /** Quick-fill choice "Enter it myself": the as_planned preset with every `done` off (the brief). */
@@ -44,7 +44,14 @@ const weekId = (v: WeekView): string => `${v.status}|${v.week?.label ?? ""}|${v.
 /** The week the server sent back after a POST, used until the refetch replaces `base` (the data it is newer than). */
 type Fresh = { key: string; base: WeekView | null; week: WeekView };
 
-export default function WeekTab() {
+export type WeekFormProps = {
+  /** Called after the server accepted a submit (the new week is already shown). */
+  onSubmitted?: () => void;
+  /** Fill each run from the log already saved for it (WeekView.sessions[].saved). Off: every run starts "not done". */
+  prefillSaved?: boolean;
+};
+
+export function WeekForm({ onSubmitted, prefillSaved = false }: WeekFormProps) {
   const { slug, serverUrl, meta, metaError, reloadMeta, bump } = useSession();
   const { data, error, loading, reload } = useLoad(getWeek);
   const key = `${serverUrl}|${slug ?? ""}`;
@@ -66,7 +73,8 @@ export default function WeekTab() {
     setSubmitted(records ? { key, at: weekId(week), records } : null); // resume ends the old cards too
     setFresh({ key, base: latest.current, week });
     setSubmits((n) => n + 1);
-    bump(); // header, Plan and Adapt refetch too
+    bump(); // header, Today, Plan and Adapt refetch too
+    onSubmitted?.();
   };
 
   const view = fresh && fresh.key === key && fresh.base === data ? fresh.week : data;
@@ -82,7 +90,7 @@ export default function WeekTab() {
     // 409 "Do 2 · Plan setup first." is a prompt for the earlier step, not a failure.
     body =
       error.status === 409 ? (
-        <StepFirst message={error.message} hint="Open the Setup tab and build your plan first." />
+        <StepFirst message={error.message} hint="Build your plan first: Settings, then Rebuild plan." />
       ) : (
         <ErrorNotice error={error} onRetry={reload} />
       );
@@ -112,16 +120,12 @@ export default function WeekTab() {
             reloading={loading}
           />
         ) : (
-          <ActiveForm key={formKey} slug={slug} meta={meta} view={view} onSubmitted={(res) => accept(res.week, res.submitted)} onStale={reload} reloading={loading} />
+          <ActiveForm key={formKey} slug={slug} meta={meta} view={view} prefillSaved={prefillSaved} onSubmitted={(res) => accept(res.week, res.submitted)} onStale={reload} reloading={loading} />
         )}
       </>
     );
   }
-  return (
-    <Screen eyebrow="Step 4 of 5 · Week" title="Log your week" onRefresh={slug ? reload : undefined} refreshing={loading && !!data}>
-      {body}
-    </Screen>
-  );
+  return <>{body}</>;
 }
 
 // --- shared pieces ------------------------------------------------------------------------------
@@ -163,11 +167,14 @@ function CheckIn({ meta, answers, setAnswers }: { meta: Meta; answers: number[];
 type Row = { ref: string; done: boolean; minutes: string; rpe: string; km: string };
 
 /** One row per planned session, filled from a preset (looked up by ref). "Enter it myself" = as_planned, nothing done. */
-function rowsFor(view: WeekView, code: string): Row[] {
+function rowsFor(view: WeekView, code: string, prefillSaved = false): Row[] {
   const manual = code === MANUAL_CODE;
   const byRef = new Map<string, Entry>((view.presets[manual ? MANUAL_PRESET : code] ?? []).map((e) => [e.ref, e]));
   return view.sessions.map((s) => {
     const e = byRef.get(s.ref);
+    if (manual && prefillSaved && s.saved) {
+      return { ref: s.ref, done: s.saved.done, minutes: asText(s.saved.minutes), rpe: asText(s.saved.rpe), km: asText(s.saved.km) };
+    }
     return { ref: s.ref, done: manual ? false : !!e?.done, minutes: asText(e?.minutes), rpe: asText(e?.rpe), km: asText(e?.km) };
   });
 }
@@ -179,14 +186,15 @@ type ActiveProps = {
   onSubmitted: (res: WeekSubmitResult) => void;
   onStale: () => void;
   reloading: boolean; // the week is being fetched again: the submit button waits
+  prefillSaved: boolean;
 };
 
-function ActiveForm({ slug, meta, view, onSubmitted, onStale, reloading }: ActiveProps) {
+function ActiveForm({ slug, meta, view, onSubmitted, onStale, reloading, prefillSaved }: ActiveProps) {
   const styles = useStyles();
   const { palette, type } = useTheme();
   const week = view.week;
   const [preset, setPreset] = useState(MANUAL_CODE);
-  const [rows, setRows] = useState<Row[]>(() => rowsFor(view, MANUAL_CODE));
+  const [rows, setRows] = useState<Row[]>(() => rowsFor(view, MANUAL_CODE, prefillSaved));
   const [extraOn, setExtraOn] = useState(false);
   const [exDate, setExDate] = useState(week ? week.start_date : "");
   const [exMin, setExMin] = useState("");
@@ -200,7 +208,7 @@ function ActiveForm({ slug, meta, view, onSubmitted, onStale, reloading }: Activ
   const quickFill: CodeName[] = [{ code: MANUAL_CODE, name: MANUAL_NAME }, ...meta.presets];
   const pick = (code: string) => {
     setPreset(code);
-    setRows(rowsFor(view, code));
+    setRows(rowsFor(view, code, prefillSaved));
   };
   const setRow = (i: number, patch: Partial<Row>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 

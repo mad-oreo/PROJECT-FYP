@@ -1,6 +1,7 @@
-// Step 2, Setup: the plan form (Streamlit page 2). The phone sends the answers and shows the
+// Onboarding step 2, Setup: the plan form (Streamlit page 2). The phone sends the answers and shows the
 // server's reply; every check and every rule is the engine's. Defaults come from GET /setup
 // (the saved prediction) and GET /meta.
+import { router } from "expo-router";
 import React, { useState } from "react";
 import { Text } from "react-native";
 
@@ -26,7 +27,7 @@ function parseNum(text: string): number | null {
 
 // --- page ---------------------------------------------------------------------------------------
 
-export default function SetupTab() {
+export default function SetupScreen() {
   const { slug, serverUrl, meta, metaError, reloadMeta } = useSession();
   const { data, error, reload } = useLoad(getSetup);
 
@@ -39,7 +40,7 @@ export default function SetupTab() {
     // 409 "Do 1 · Prediction first." is a prompt for the earlier step, not a failure.
     body =
       error.status === 409 ? (
-        <StepFirst message={error.message} hint="Open the Predict tab and predict your race times first." />
+        <StepFirst message={error.message} hint="Predict your race times first." />
       ) : (
         <ErrorNotice error={error} onRetry={reload} />
       );
@@ -51,7 +52,7 @@ export default function SetupTab() {
     body = <SetupForm key={formKey} slug={slug} meta={meta} defaults={data} />;
   }
   return (
-    <Screen eyebrow="Step 2 of 5 · Setup" title="Set up your plan">
+    <Screen eyebrow="Step 2 of 3 · Setup" title="Set up your plan">
       {body}
     </Screen>
   );
@@ -111,7 +112,9 @@ function SetupForm({ slug, meta, defaults }: { slug: string; meta: Meta; default
       setOutcome(res);
       if (res.built) {
         setReplace(false);
-        bump(); // Plan, Week and Adapt refetch
+        bump(); // Today, Plan, Log and Adapt refetch
+        // Warnings stay on screen until the runner taps Continue; a clean build moves on at once.
+        if (res.warnings.length === 0 && res.advisories.length === 0) router.replace("/onboarding/heat");
       }
     } catch (e) {
       setOutcome(null);
@@ -198,7 +201,7 @@ function Outcome({ outcome }: { outcome: PlanBuildResult }) {
     const cap = outcome.capacity ? `, capacity ${outcome.capacity}${outcome.c_rule ? ` (${outcome.c_rule})` : ""}` : "";
     return (
       <>
-        <Notice kind="success">{`Plan built: ${outcome.weeks} weeks${cap}. Open the Plan tab.`}</Notice>
+        <Notice kind="success">{`Plan built: ${outcome.weeks} weeks${cap}.`}</Notice>
         {outcome.warnings.map((m) => (
           <Notice key={`w-${m.code}-${m.message}`} kind="warning">
             {m.message}
@@ -209,6 +212,7 @@ function Outcome({ outcome }: { outcome: PlanBuildResult }) {
             {m.message}
           </Notice>
         ))}
+        <PrimaryButton title="Continue" onPress={() => router.replace("/onboarding/heat")} arrow />
       </>
     );
   }

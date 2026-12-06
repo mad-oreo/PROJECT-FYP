@@ -1,13 +1,20 @@
-// Settings: which server to talk to, and which runner (or a new one).
+// Settings: heat advice, the Log tab's opening mode, redo the first-open steps, the demo clock, and which server and runner.
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { ApiError, createRunner, health, listRunners, normalizeUrl } from "@/api";
-import { useSession } from "@/session";
+import { ApiError, createRunner, health, listRunners, nextDay, normalizeUrl, putHeat } from "@/api";
+import { fmtDate } from "@/format";
+import { HeatForm } from "@/HeatForm";
+import { LogMode, useLogMode, useSession } from "@/session";
 import { useLoad } from "@/useLoad";
 import { fonts, makeStyles, radius, ThemeMode, useTheme } from "@/theme";
-import { Card, Choice, ErrorNotice, Field, Notice, PrimaryButton, Screen } from "@/ui";
+import { Card, Choice, ErrorNotice, Field, Notice, PrimaryButton, Screen, ToggleRow } from "@/ui";
+
+const LOG_MODES = [
+  { code: "day", name: "Each day" },
+  { code: "week", name: "Whole week" },
+];
 
 const MODES = [
   { code: "light", name: "Light" },
@@ -19,8 +26,12 @@ type Probe = { ok: true; text: string } | { ok: false; text: string };
 
 export default function Settings() {
   const styles = useStyles();
-  const { mode, setMode } = useTheme();
-  const { serverUrl, setServerUrl, slug, setSlug, bump, reloadMeta } = useSession();
+  const { mode, setMode, type } = useTheme();
+  const { serverUrl, setServerUrl, slug, setSlug, bump, reloadMeta, runner } = useSession();
+  const [logMode, setLogMode] = useLogMode();
+  const [heatOn, setHeatOn] = useState(false);
+  const [heatError, setHeatError] = useState<string | null>(null);
+  const [clockNote, setClockNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [url, setUrl] = useState(serverUrl);
   const [probe, setProbe] = useState<Probe | null>(null);
   const [newName, setNewName] = useState("");
@@ -28,6 +39,35 @@ export default function Settings() {
   const runners = useLoad(() => listRunners(), false);
 
   const saved = normalizeUrl(url) === serverUrl;
+
+  // The switch follows the saved runner (city on file = on); turning it on only opens the fields.
+  const serverHeatOn = runner?.heat_on ?? false;
+  useEffect(() => setHeatOn(serverHeatOn), [serverHeatOn, slug]);
+
+  const switchHeat = async (on: boolean) => {
+    setHeatOn(on);
+    setHeatError(null);
+    if (on || !slug) return;
+    try {
+      await putHeat(slug, { city: null });
+      bump();
+    } catch (e) {
+      setHeatOn(true);
+      setHeatError(e instanceof ApiError ? e.message : String(e));
+    }
+  };
+
+  const advanceDay = async () => {
+    if (!slug) return;
+    setClockNote(null);
+    try {
+      const t = await nextDay(slug);
+      setClockNote({ ok: true, text: `Today is now ${fmtDate(t.today)}.` });
+      bump();
+    } catch (e) {
+      setClockNote({ ok: false, text: e instanceof ApiError ? e.message : String(e) });
+    }
+  };
 
   const save = () => {
     setServerUrl(url);
@@ -67,6 +107,33 @@ export default function Settings() {
 
   return (
     <Screen>
+      <Card title="Heat advice">
+        <ToggleRow label="Heat advice on" value={heatOn} onValueChange={switchHeat} />
+        <Text style={type.small}>Shows the heat for each run, slower paces when it is hot and a cooler time to start. It never changes your plan.</Text>
+        {heatError ? <Notice kind="warning">{heatError}</Notice> : null}
+        {heatOn && slug ? <HeatForm key={`${slug}|${runner?.home_city ?? ""}`} slug={slug} initialCity={runner?.home_city} saveTitle="Save heat settings" secondary /> : null}
+        {!slug ? <Notice>Pick or create a runner below first.</Notice> : null}
+      </Card>
+
+      <Card title="Log tab opens on">
+        <Choice options={LOG_MODES} value={logMode} onChange={(c) => setLogMode(c as LogMode)} />
+      </Card>
+
+      <Card title="Your setup (first-run steps)">
+        <PrimaryButton title="Redo prediction" secondary onPress={() => router.push("/onboarding/predict")} disabled={!slug} />
+        <PrimaryButton title="Rebuild plan" secondary onPress={() => router.push("/onboarding/setup")} disabled={!slug} />
+        <Notice kind="warning">Rebuilding starts a new plan from week 1. If you have logged runs, you are asked to confirm first.</Notice>
+      </Card>
+
+      {runner?.today ? (
+        <Card title="Demo clock">
+          <Text style={type.body}>{`Today in the app: ${fmtDate(runner.today)}`}</Text>
+          <Text style={type.small}>The app's "today", for the demo.</Text>
+          <PrimaryButton title="Next day" secondary onPress={advanceDay} />
+          {clockNote ? <Notice kind={clockNote.ok ? "success" : "warning"}>{clockNote.text}</Notice> : null}
+        </Card>
+      ) : null}
+
       <Card title="Appearance">
         <Choice options={MODES} value={mode} onChange={(c) => setMode(c as ThemeMode)} />
       </Card>

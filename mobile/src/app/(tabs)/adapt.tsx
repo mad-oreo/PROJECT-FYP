@@ -27,7 +27,7 @@ export default function AdaptTab() {
     // 409 "Do 2 · Plan setup first." is a prompt for the earlier step, not a failure.
     body =
       error.status === 409 ? (
-        <StepFirst message={error.message} hint="Open the Setup tab and build your plan first." />
+        <StepFirst message={error.message} hint="Build your plan first: Settings, then Rebuild plan." />
       ) : (
         <ErrorNotice error={error} onRetry={reload} />
       );
@@ -60,7 +60,7 @@ export default function AdaptTab() {
     );
   }
   return (
-    <Screen eyebrow="Step 5 of 5 · Adapt" title="How your plan adapted" onRefresh={slug ? reload : undefined} refreshing={loading && !!data}>
+    <Screen eyebrow="Adapt" title="How your plan adapted" onRefresh={slug ? reload : undefined} refreshing={loading && !!data}>
       {body}
     </Screen>
   );

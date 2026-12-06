@@ -38,7 +38,7 @@ export default function PlanTab() {
     // 409 "Do 2 · Plan setup first." is a prompt for the earlier step, not a failure.
     body =
       error.status === 409 ? (
-        <StepFirst message={error.message} hint="Open the Setup tab and build your plan first." />
+        <StepFirst message={error.message} hint="Build your plan first: Settings, then Rebuild plan." />
       ) : (
         <ErrorNotice error={error} onRetry={reload} />
       );
@@ -54,7 +54,7 @@ export default function PlanTab() {
     );
   }
   return (
-    <Screen eyebrow="Step 3 of 5 · Plan" title="Training plan" onRefresh={slug ? reload : undefined} refreshing={loading && !!data}>
+    <Screen eyebrow="Plan" title="Training plan" onRefresh={slug ? reload : undefined} refreshing={loading && !!data}>
       {body}
     </Screen>
   );
