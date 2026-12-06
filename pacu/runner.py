@@ -36,6 +36,8 @@ from .handoff import RunnerProfile
 PRESETS = ("as_planned", "skip_one", "seventy_percent", "skip_all")
 PRESET_NAMES = {"as_planned": "Every session as planned", "skip_one": "Skip one session (not the long run)",
                 "seventy_percent": "Every session at 70% of the minutes", "skip_all": "Skip the whole week"}
+CLOSE_WEEK_FIRST = "Send the Sunday check-in to close week {label} first."
+PAUSED_NO_LOG = "The plan is paused: there is nothing to log until you resume."
 SEVENTY = 0.7  # UI DEFAULT for the quick-fill button; mirrors Component 3's SC4_FRACTION scenario
 
 
@@ -139,13 +141,49 @@ class Runner:
         ci = WeeklyCheckIn(week.label, tuple(int(a) for a in recovery_answers), bool(pain),
                            plan_version=res.state.plan_version)
         old = (list(self.logs), list(self.checkins), self.today)
-        self.logs += logs_to_list(logs)
+        lo, hi = week.start_date.isoformat(), week.end_date.isoformat()
+        self.logs = [d for d in self.logs if not lo <= d["date"] <= hi] + logs_to_list(logs)
         self.checkins += checkins_to_list([ci])
         self.today = (week.end_date + timedelta(days=1)).isoformat()
         try:
             return self.update()
         except ValueError:
             self.logs, self.checkins, self.today = old
+            raise
+
+    def save_day_log(self, res: UpdateResult, log: SessionLog) -> UpdateResult:
+        """Save one run of the current week (replacing the same session's earlier log) and
+        run Component 3. The clock does not move. Raises ValueError on an invalid log."""
+        week = current_week(res)
+        if is_paused(res):
+            raise ValueError(PAUSED_NO_LOG)
+        if week is None:
+            raise ValueError("No week left to log.")
+        validate_log(log, c3config)
+        if not week.start_date <= log.date <= min(week.end_date, self.today_date):
+            raise ValueError(f"Log date {log.date} is outside week {week.label} or after today")
+        old = list(self.logs)
+        ref = log.planned_session_ref
+        self.logs = [d for d in self.logs if ref is None or d.get("planned_session_ref") != ref]
+        self.logs += logs_to_list([log])
+        try:
+            return self.update()
+        except ValueError:
+            self.logs = old
+            raise
+
+    def next_day(self, res: UpdateResult) -> UpdateResult:
+        """Move the demo clock one day, never past the end of the current week."""
+        w = current_week(res)
+        new = self.today_date + timedelta(days=1)
+        if w is not None and new > w.end_date:
+            raise ValueError(CLOSE_WEEK_FIRST.format(label=w.label))
+        old = self.today
+        self.today = new.isoformat()
+        try:
+            return self.update()
+        except ValueError:
+            self.today = old
             raise
 
     def resume_now(self) -> UpdateResult:
