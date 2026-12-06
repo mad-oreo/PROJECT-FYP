@@ -161,6 +161,7 @@ export type PlanWeek = {
   notes: Msg[];
   sessions: PlanSession[];
   c3_changes: string[]; // rule_trace entries that Component 3 added ("C3:...")
+  c3_labels: string[]; // plain names of c3_changes ("K1: Ease next week ...")
   is_current: boolean;
 };
 

@@ -75,7 +75,7 @@ function PlanBody({ plan }: { plan: PlanView }) {
             <Text style={styles.weekKm}>{fmtKm(week.km)}</Text>
             {week.is_current ? <Pill text="This week" tone="teal" solid /> : null}
           </View>
-          {week.c3_changes.length > 0 ? <Notice kind="warning">{week.c3_changes[0]}</Notice> : null}
+          {week.c3_changes.length > 0 ? <Notice kind="warning">{week.c3_labels[0]}</Notice> : null}
           {week.sessions.map((s) => (
             <SessionRow key={s.ref} s={s} />
           ))}

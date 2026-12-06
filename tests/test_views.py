@@ -159,6 +159,17 @@ def test_plan_view_shows_what_was_run_and_c3_changes():
     json.dumps(v)
 
 
+def test_plan_view_labels_c3_changes():
+    r = planned_runner(); res = r.update()
+    for _ in range(2):
+        w = current_week(res); res = r.submit_week(res, w, preset_logs(w, "skip_one"), (4, 4, 4), False)
+    changed = [w for w in plan_view(r, res)["weeks"] if w["c3_changes"]]
+    assert changed
+    for w in changed:
+        assert len(w["c3_labels"]) == len(w["c3_changes"])
+    assert any(w["c3_labels"][0].startswith("K1: ") for w in changed)
+
+
 # --- week -----------------------------------------------------------------------------------
 
 def test_week_view_presets_equal_preset_logs():

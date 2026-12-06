@@ -164,6 +164,7 @@ def plan_view(r: Runner, res: UpdateResult) -> dict[str, Any]:
         d["sessions"] = [{**sd, "ref": session_ref(w, s), "rule_labels": [rule_label(x) for x in s.rule_trace]}
                          for sd, s in zip(d["sessions"], w.sessions)]
         d["c3_changes"] = [t for t in w.rule_trace if t.startswith("C3:")]
+        d["c3_labels"] = [rule_label(t.split(":", 1)[1]) for t in d["c3_changes"]]
         d["is_current"] = cur is not None and w is cur
         weeks.append(d)
     pz = plan.context.paces
