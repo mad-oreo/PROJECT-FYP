@@ -2,6 +2,9 @@
 // The base URL is set by the session (see session.tsx) through setBaseUrl().
 import type {
   Adjustments,
+  DayBody,
+  HeatBody,
+  HeatView,
   Health,
   Meta,
   PlanBody,
@@ -12,6 +15,7 @@ import type {
   RunnerSummary,
   RunnerView,
   SetupDefaults,
+  TodayView,
   WeekBody,
   WeekSubmitResult,
   WeekView,
@@ -49,7 +53,7 @@ export function getBaseUrl(): string {
   return baseUrl;
 }
 
-async function request<T>(method: "GET" | "POST", path: string, body?: unknown, base: string = baseUrl): Promise<T> {
+async function request<T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown, base: string = baseUrl): Promise<T> {
   if (!base) throw new ApiError(0, "No server address is set. Open Settings and enter the PACU server address.");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -117,3 +121,15 @@ export const postWeek = (slug: string, body: WeekBody): Promise<WeekSubmitResult
 export const resume = (slug: string): Promise<WeekView> => request<WeekView>("POST", `${runner(slug)}/resume`);
 
 export const getAdjustments = (slug: string): Promise<Adjustments> => request<Adjustments>("GET", `${runner(slug)}/adjustments`);
+
+export const getToday = (slug: string): Promise<TodayView> => request<TodayView>("GET", `${runner(slug)}/today`);
+
+export const postDay = (slug: string, body: DayBody): Promise<TodayView> => request<TodayView>("POST", `${runner(slug)}/day`, body);
+
+export const nextDay = (slug: string): Promise<TodayView> => request<TodayView>("POST", `${runner(slug)}/next-day`);
+
+/** `indoor`: refs of runs the runner will do on a treadmill (no weather advice for them). */
+export const getHeat = (slug: string, indoor: string[] = []): Promise<HeatView> =>
+  request<HeatView>("GET", `${runner(slug)}/heat${indoor.length ? `?indoor=${indoor.map(encodeURIComponent).join(",")}` : ""}`);
+
+export const putHeat = (slug: string, body: HeatBody): Promise<RunnerView> => request<RunnerView>("PUT", `${runner(slug)}/heat`, body);

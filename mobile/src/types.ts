@@ -219,6 +219,17 @@ export type WeekSession = {
   zone: string | null;
   planned_min: number;
   planned_km: number;
+  /** The log already saved for this session (by day or week); null = nothing saved. */
+  saved: SavedLog | null;
+};
+
+export type SavedLog = {
+  done: boolean;
+  minutes: number | null;
+  km: number | null;
+  rpe: number | null;
+  start_time: string | null; // "HH:MM"
+  indoor: boolean;
 };
 
 export type WeekStatus = "active" | "paused" | "finished";
@@ -301,10 +312,194 @@ export type Adjustments = {
   empty_note: string | null;
   replaced_versions: ReplacedVersion[];
   notes: Msg[];
+  days: AdjustDay[]; // closed weeks only, same order as records
+};
+
+/** Heat on a logged run (null when heat is off or the weather was unavailable). */
+export type LogWeather = {
+  level: number;
+  label: string | null;
+  colour: string | null;
+  wbgt_mean: number | null;
+  source: string | null;
+  replayed_from: string | null;
+};
+
+/** One planned session (or an extra run: ref/zone/planned_* null) with what was logged. */
+export type AdjustRow = {
+  ref: string | null;
+  date: string;
+  dow: string;
+  title: string;
+  zone: string | null;
+  planned_min: number | null;
+  planned_km: number | null;
+  rpe_range: [number, number] | null;
+  status: "done" | "skipped" | "missing";
+  minutes: number | null;
+  km: number | null;
+  rpe: number | null;
+  pace_text: string | null;
+  weather: LogWeather | null;
+};
+
+/** The days of one closed week. */
+export type AdjustDay = {
+  week_label: string;
+  start_date: string;
+  end_date: string;
+  record: RecordView;
+  rows: AdjustRow[];
+  extras: AdjustRow[];
 };
 
 /** POST /runners/{slug}/week response. */
 export type WeekSubmitResult = { submitted: RecordView[]; week: WeekView };
+
+// --- 6 today ------------------------------------------------------------------------------------
+
+/** Week card of the Today screen: WeekCard plus the minutes logged so far. */
+export type TodayWeek = WeekCard & { logged_min: number };
+
+/** One day of the week strip. */
+export type DayCell = {
+  date: string;
+  dow: string; // "Mon"
+  is_today: boolean;
+  session: { ref: string; title: string; zone: string | null; planned_min: number } | null;
+  logged: { done: boolean; minutes: number | null } | null;
+};
+
+export type SessionSegment = { kind: string; minutes: number; km: number; zone: string | null; pace: string };
+
+/** A planned run in full (today's run). */
+export type SessionDetail = {
+  ref: string;
+  date: string;
+  dow: string;
+  title: string;
+  zone: string | null;
+  minutes: number;
+  km: number;
+  target_rpe: number | null;
+  rpe_range: [number, number] | null;
+  main_pace: string | null;
+  segments: SessionSegment[];
+};
+
+export type NextRun = {
+  ref: string;
+  date: string;
+  dow: string;
+  title: string;
+  zone: string | null;
+  planned_min: number;
+  main_pace: string | null;
+};
+
+export type RaceInfo = {
+  name: string;
+  date: string;
+  days_left: number;
+  predicted_time: string;
+  race_pace: string;
+};
+
+/** GET /runners/{slug}/today, POST .../day and POST .../next-day. */
+export type TodayView = {
+  status: WeekStatus;
+  message: string | null;
+  today: string;
+  week: TodayWeek | null;
+  days: DayCell[]; // 7, or [] when finished
+  today_sessions: SessionDetail[];
+  next_runs: NextRun[];
+  paces: PaceRow[];
+  race: RaceInfo;
+  heat_on: boolean;
+  home_city: string | null;
+};
+
+/** POST /runners/{slug}/day. ref null = an extra run (needs date and done true). */
+export type DayBody = {
+  ref: string | null;
+  date: string | null;
+  done: boolean;
+  minutes: number | null;
+  km: number | null;
+  rpe: number | null;
+  start_time: string | null; // "HH:MM"
+  indoor?: boolean;
+};
+
+// --- 7 heat -------------------------------------------------------------------------------------
+
+export type HeatLevel = {
+  level: number;
+  label: string;
+  colour: string;
+  lower: number | null;
+  upper: number | null;
+};
+
+export type HourWbgt = { hour: string; wbgt: number; level: number }; // hour "HH:00"
+
+/** Heat Engine advice for one run (HeatAdvice.to_dict()). */
+export type HeatAdvice = {
+  session_ref: string;
+  date: string;
+  planned_start: string | null;
+  location_city: string;
+  weather_source: string | null;
+  wbgt_mean: number | null;
+  wbgt_max: number | null;
+  heat_level: number | null;
+  heat_label: string | null;
+  baseline_wbgt: number | null;
+  pace_target_original: number | null;
+  pace_target_adjusted: number | null;
+  paces_adjusted: Record<string, number>;
+  effort_mode: boolean;
+  rpe_range: [number, number] | null;
+  hr_range: [number | null, number | null] | null;
+  best_start: string | null;
+  best_wbgt_mean: number | null;
+  best_level: number | null;
+  swap_options: string[];
+  rules_fired: string[];
+  notes: Msg[];
+  advisories: Msg[];
+  replayed_from: string | null;
+  user_message: string;
+};
+
+export type HeatSession = {
+  ref: string;
+  date: string;
+  treadmill: boolean;
+  advice: HeatAdvice | null;
+  level_label: string | null;
+  colour: string | null;
+  pace_original: string | null;
+  pace_adjusted: string | null;
+  paces_adjusted: Record<string, string>;
+  best_start: string | null; // "HH:MM"
+  hours: HourWbgt[]; // [] when the weather is down
+};
+
+/** GET /runners/{slug}/heat. Heat off: on false, sessions []. Weather down: 503. */
+export type HeatView = {
+  on: boolean;
+  city: string | null;
+  usual_run_time: string;
+  baseline_wbgt: number | null;
+  attribution: string;
+  levels: HeatLevel[];
+  sessions: HeatSession[];
+};
+
+/** PUT /runners/{slug}/heat. city null or blank turns heat off. */
+export type HeatBody = { city: string | null; usual_run_time?: string };
 
 // --- request bodies -----------------------------------------------------------------------------
 
