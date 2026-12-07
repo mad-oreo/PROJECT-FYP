@@ -47,7 +47,8 @@ def provider(mode: Optional[str] = None) -> WeatherProvider:
 
 
 def ensure_baseline(runner: Runner, res: UpdateResult, prov: WeatherProvider) -> Optional[float]:
-    """W6: compute once per plan version (plan start, R2 re-plan or resume) and keep it."""
+    """W6: compute once per plan version (plan start, R2 re-plan or resume) and keep it. A baseline that
+    cannot be computed (weather down) is not kept."""
     loc = home(runner)
     if loc is None or not res.plan.weeks:
         return None
@@ -56,7 +57,8 @@ def ensure_baseline(runner: Runner, res: UpdateResult, prov: WeatherProvider) ->
     if runner.heat_baseline and runner.heat_baseline.get("key") == key:
         return runner.heat_baseline.get("wbgt")
     b = baseline_wbgt(prov, loc, run_time(runner), start)
-    runner.heat_baseline = {"key": key, "wbgt": b}
+    if b is not None:  # no weather: keep it unset so the next call tries again
+        runner.heat_baseline = {"key": key, "wbgt": b}
     return b
 
 

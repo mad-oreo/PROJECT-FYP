@@ -306,6 +306,7 @@ def create_app(data_dir: Optional[Path] = None) -> FastAPI:
                 raise HTTPException(409, "No week left to log.")
             with engine_errors():
                 log = log_from_day_entry(week, body.model_dump())
+                r.check_day_log(res, log)  # a bad request fetches no weather
                 if r.heat_on:
                     log = heat.attach(r, [log], store.heat_provider())[0]
                 new = r.save_day_log(res, log)

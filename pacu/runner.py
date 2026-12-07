@@ -10,6 +10,7 @@ when that week is submitted, so a whole plan can be run in a few minutes.
 """
 from __future__ import annotations
 
+import copy
 import json
 import re
 from dataclasses import dataclass, field, replace
@@ -230,6 +231,16 @@ class Runner:
         except ValueError:
             self.today = old
             raise
+
+    def next_day_would_replan(self, res: UpdateResult) -> bool:
+        """Dry run of ``next_day`` on a copy that is never saved: True if Component 3 would then start a
+        new plan version (an R2 training break). The R2 condition itself stays in Component 3."""
+        trial = copy.deepcopy(self)
+        try:
+            new = trial.next_day(res)
+        except ValueError:
+            return False
+        return new.state.plan_version != res.state.plan_version
 
     def resume_now(self) -> UpdateResult:
         """R1 pause -> resume today (Component 3 re-plans, R2)."""

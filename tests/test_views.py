@@ -354,7 +354,7 @@ from pacu.runner import PAUSED_NO_LOG  # noqa: E402,F401
 from pacu.views import FINISHED_MESSAGE, PAUSED_MESSAGE, today_view  # noqa: E402
 
 TODAY_KEYS = {"status", "message", "today", "week", "days", "today_sessions", "next_runs", "paces", "race",
-              "heat_on", "home_city"}
+              "heat_on", "home_city", "next_day_warning", "replan_note", "close_label"}
 
 
 def _advance_to(r, res, day):
@@ -484,3 +484,77 @@ def test_adjustments_view_default_logs_unchanged():
     v = adjustments_view(res)
     assert {"records", "minutes_series", "minutes_note", "empty_note", "replaced_versions", "notes", "days"} <= set(v)
     assert all(x["status"] == "missing" for x in v["days"][0]["rows"])
+
+
+# --- I1: "Next day" that starts a training break (R2) ---------------------------------------------
+
+from components.component3 import config as c3config  # noqa: E402
+from pacu.views import DAYS_NOTE_OLD_VERSIONS, NEXT_DAY_WARNING, NO_DAYS_NOTE  # noqa: E402
+
+
+def _closed_after_one_run():
+    """One run on the first planned day, the week closed: two more days without a run start R2."""
+    r = planned_runner(); res = r.update()
+    w = current_week(res); s = sorted(w.runs, key=lambda x: x.date)[0]
+    res = _advance_to(r, res, s.date)
+    res = r.save_day_log(res, SessionLog(s.date, session_ref(w, s), DONE, minutes=30.0, rpe=4, km=5.0))
+    return r, r.close_week(res, (4, 4, 4), False)
+
+
+def test_next_day_warning_only_when_the_next_day_replans():
+    r, res = _closed_after_one_run()
+    v = today_view(r, res)
+    assert v["next_day_warning"] is None and v["replan_note"] is None
+    res = r.next_day(res)
+    saved = json.dumps(r.to_dict())
+    v = today_view(r, res)
+    assert v["next_day_warning"] == NEXT_DAY_WARNING and f"{c3config.BREAK_DAYS} days" in NEXT_DAY_WARNING
+    assert json.dumps(r.to_dict()) == saved  # the dry run never touches the runner
+    version = res.state.plan_version
+    res = r.next_day(res)
+    assert res.state.plan_version == version + 1 and res.state.plan_reason == "R2 re-plan"
+    v = today_view(r, res)
+    assert v["replan_note"] == (f"PACU rebuilt your plan on {res.state.plan_created_on:%a %d %b} after a training "
+                                f"break ({c3config.BREAK_DAYS}+ days with no run saved).")
+    a = adjustments_view(res, logs_from_list_(r))
+    assert a["days"] == [] and a["records"] and a["days_note"] == DAYS_NOTE_OLD_VERSIONS
+
+
+def logs_from_list_(r):
+    from components.component3.serialize import logs_from_list
+    return logs_from_list(r.logs)
+
+
+def test_days_note():
+    r = planned_runner(); res = r.update()
+    assert adjustments_view(res)["days_note"] == NO_DAYS_NOTE
+    w = current_week(res); res = r.submit_week(res, w, preset_logs(w, "as_planned"), (4, 4, 4), False)
+    assert adjustments_view(res)["days_note"] is None
+
+
+def test_close_week_label_and_day_saved_note():
+    r = planned_runner(); res = r.update()
+    w = current_week(res)
+    nxt = res.plan.weeks[res.plan.weeks.index(w) + 1]
+    assert today_view(r, res)["close_label"] == f"Close week {w.label}, set week {nxt.label}"
+    assert week_view(r, res)["day_saved_note"] is None
+    s = sorted(w.runs, key=lambda x: x.date)[0]
+    res = _advance_to(r, res, s.date)
+    res = r.save_day_log(res, SessionLog(s.date, session_ref(w, s), DONE, minutes=30.0, rpe=4, km=5.0))
+    res = r.save_day_log(res, SessionLog(s.date, None, DONE, minutes=10.0, rpe=3, km=1.0))
+    note = week_view(r, res)["day_saved_note"]
+    assert note and "1 extra run" in note
+
+
+# --- I4: plain names for every Component 3 tag in a rule trace -------------------------------------
+
+def test_every_c3_tag_has_a_plain_name():
+    import re
+    from pathlib import Path
+    from pacu.labels import RULE_NAMES
+    tags = set()
+    for folder in ("components/component2", "components/component3"):
+        for f in Path(folder).glob("*.py"):
+            tags |= set(re.findall(r"[\"']C3:([A-Za-z0-9-]+)[\"']", f.read_text(encoding="utf-8")))
+    assert {"K1", "K4", "U1", "B-5", "B-27", "CATCHUP"} <= tags
+    assert tags <= set(RULE_NAMES), tags - set(RULE_NAMES)

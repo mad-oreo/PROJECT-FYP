@@ -589,10 +589,12 @@ def test_heat_get_off_is_200(client, tmp_path):
 def test_adjustments_has_days(client, tmp_path):
     ref, d = _at_first_run(tmp_path)
     assert client.get("/runners/test-runner/adjustments").json()["days"] == []
-    client.post("/runners/test-runner/day", json=_day(ref, d, minutes=33.0))
+    assert client.post("/runners/test-runner/day", json=_day(ref, d, minutes=33.0)).status_code == 200
+    assert client.get("/runners/test-runner/adjustments").json()["days"] == []  # rows only for closed weeks
+    assert client.post("/runners/test-runner/close-week", json=CHECK_IN).status_code == 200
     j = client.get("/runners/test-runner/adjustments").json()
-    assert "days" in j and isinstance(j["days"], list)
-    assert any("33" in str(x) for x in j["days"]) or j["days"] == []  # rows exist only for closed weeks
+    row = next(x for x in j["days"][0]["rows"] if x["ref"] == ref)
+    assert row["status"] == "done" and row["minutes"] == 33.0
 
 
 def test_day_entry_rejects_unplanned_ref():
@@ -679,4 +681,50 @@ def test_close_week_while_paused_refused_file_unchanged(client, tmp_path):
     before = p.read_bytes()
     resp = client.post("/runners/test-runner/close-week", json=CHECK_IN)
     assert resp.status_code == 400 and "paused" in resp.json()["detail"]
+    assert p.read_bytes() == before
+
+
+# --- M1 and I3: weather only after the request is valid; no None baseline saved ---------------------
+
+class _CountingProvider(_StubProvider):
+    calls = 0
+
+    def series(self, loc, start, end):
+        type(self).calls += 1
+        return super().series(loc, start, end)
+
+
+class _DownProvider:
+    def series(self, loc, start, end):
+        raise WeatherUnavailable("down")
+
+
+def _heat_runner(tmp_path):
+    r = make_runner()
+    r.home_city, r.home_lat, r.home_lon, r.usual_run_time = _KL.city, _KL.lat, _KL.lon, "06:30"
+    r.save(tmp_path)
+    return r
+
+
+def test_invalid_day_request_fetches_no_weather(client, tmp_path, monkeypatch):
+    _CountingProvider.calls = 0
+    monkeypatch.setattr(heat, "provider", lambda *a, **k: _CountingProvider())
+    r = _heat_runner(tmp_path)
+    future = (r.today_date + _td(days=2)).isoformat()
+    resp = client.post("/runners/test-runner/day", json={"ref": None, "date": future, "done": True,
+                                                          "minutes": 30.0, "km": 5.0, "rpe": 4})
+    assert resp.status_code == 400 and _CountingProvider.calls == 0
+    bad_rpe = client.post("/runners/test-runner/day", json={"ref": None, "date": r.today, "done": True,
+                                                             "minutes": 30.0, "km": 5.0, "rpe": 11})
+    assert bad_rpe.status_code == 400 and _CountingProvider.calls == 0
+
+
+def test_heat_get_weather_down_is_200_and_saves_no_baseline(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(heat, "provider", lambda *a, **k: _DownProvider())
+    _heat_runner(tmp_path)
+    p = tmp_path / "test-runner.json"
+    before = p.read_bytes()
+    resp = client.get("/runners/test-runner/heat")
+    assert resp.status_code == 200 and resp.json()["on"] is True
+    assert all(s["level_label"] is None and s["advice"]["user_message"] for s in resp.json()["sessions"])
     assert p.read_bytes() == before

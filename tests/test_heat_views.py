@@ -104,3 +104,11 @@ def test_clear_home_turns_heat_off():
     assert r.heat_on
     heat.clear_home(r)
     assert not r.heat_on and r.home_city is None and r.heat_baseline is None
+
+
+def test_baseline_not_cached_when_weather_down():
+    r, res = make_runner()
+    assert heat.ensure_baseline(r, res, DownProvider()) is None
+    assert r.heat_baseline is None  # the next call tries again
+    assert heat.ensure_baseline(r, res, StubProvider()) is not None
+    assert r.heat_baseline["wbgt"] is not None

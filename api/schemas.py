@@ -12,6 +12,7 @@ from typing import Annotated, Optional
 from pydantic import BaseModel, Field, StrictBool, field_validator
 
 from components.component2.serialize import parse_duration
+from components.heat import config as H
 from pacu import config
 
 
@@ -150,7 +151,7 @@ class HeatIn(BaseModel):
     """Home city for the Heat Engine; ``city`` None or blank turns it off."""
 
     city: Optional[str] = None
-    usual_run_time: str = "06:30"
+    usual_run_time: str = H.USUAL_RUN_TIME_DEFAULT
 
     @field_validator("usual_run_time")
     @classmethod

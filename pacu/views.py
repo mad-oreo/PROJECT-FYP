@@ -13,6 +13,7 @@ from components.component2 import config as c2config
 from components.component2.models import Message, Week
 from components.component2.serialize import week_to_dict
 from components.component2.zones import fmt_pace, fmt_time
+from components.component3 import config as c3config
 from components.component3.logs import session_ref
 from components.component3.models import DONE, AdjustmentRecord, SessionLog, UpdateResult
 from components.component3.serialize import logs_from_list, record_to_dict
@@ -126,6 +127,15 @@ PAUSED_NOTE_CODES = ("STILL_PAUSED", "REPLAN_FAILED")
 MINUTES_NOTE = ("Adherence is measured in minutes (B-12). Component 3 changes only next week, always through "
                 "Component 2, which re-checks every safety rule.")
 NO_WEEKS_NOTE = "No weeks submitted yet."
+NO_DAYS_NOTE = "No closed weeks in this plan yet."
+DAYS_NOTE_OLD_VERSIONS = "No closed weeks in this plan version yet. See Weeks for earlier versions."
+NEXT_DAY_WARNING = (f"Moving to the next day with no run saved for {c3config.BREAK_DAYS} days counts as a training "
+                    "break: PACU will rebuild your plan from that day.")
+REPLAN_NOTE = ("PACU rebuilt your plan on {date} after a training break "
+               f"({c3config.BREAK_DAYS}+ days with no run saved).")
+DAY_SAVED_NOTE = ("Runs you saved day by day are filled in below. Submitting here keeps their start times and "
+                  "treadmill settings.")
+EXTRAS_KEPT_NOTE = "Your {n} extra run{s} saved by day {verb} kept as well."
 
 
 def _msgs(ms: list[Message]) -> list[dict[str, str]]:
@@ -213,7 +223,7 @@ def week_view(r: Runner, res: UpdateResult) -> dict[str, Any]:
     """The week to log (page 4). Every key is always present; those that do not apply are None, [] or {}."""
     out: dict[str, Any] = {"status": "active", "today": r.today_date.isoformat(), "message": None, "notes": [],
                            "week": None, "next_today": None, "demo_clock_note": None, "new_plan_note": None,
-                           "rest_week_note": None, "sessions": [], "presets": {}}
+                           "rest_week_note": None, "day_saved_note": None, "sessions": [], "presets": {}}
     w = current_week(res)
     if is_paused(res):
         out.update(status="paused", message=PAUSED_MESSAGE,
@@ -235,6 +245,7 @@ def week_view(r: Runner, res: UpdateResult) -> dict[str, Any]:
         out["demo_clock_note"] = (f"Demo clock: {r.today_date:%a %d %b}. Submitting this week moves the clock to "
                                   f"{nxt:%a %d %b}.")
     saved = {l.planned_session_ref: l for l in logs_from_list(r.logs) if l.planned_session_ref}
+    out["day_saved_note"] = _day_saved_note(w, logs_from_list(r.logs))
     out["sessions"] = [{"ref": session_ref(w, s), "date": s.date.isoformat(), "day": WEEKDAYS[s.weekday][:3],
                         "title": s.title, "zone": s.main_zone, "planned_min": s.minutes, "planned_km": s.km,
                         "rpe_range": _rpe_range(s.main_zone), "saved": _saved(saved.get(session_ref(w, s)))}
@@ -242,6 +253,16 @@ def week_view(r: Runner, res: UpdateResult) -> dict[str, Any]:
     out["presets"] = {p: [{"ref": x.planned_session_ref, "done": x.status == DONE, "minutes": x.minutes,
                            "rpe": x.rpe, "km": x.km} for x in preset_logs(w, p)] for p in PRESETS}
     return out
+
+
+def _day_saved_note(w: Week, logs: Sequence[SessionLog]) -> Optional[str]:
+    """Week mode: what happens to the runs already saved by day when the week is submitted there."""
+    in_week = [l for l in logs if w.start_date <= l.date <= w.end_date]
+    n = sum(1 for l in in_week if l.planned_session_ref is None)
+    parts = [DAY_SAVED_NOTE] if any(l.planned_session_ref for l in in_week) else []
+    if n:
+        parts.append(EXTRAS_KEPT_NOTE.format(n=n, s="" if n == 1 else "s", verb="is" if n == 1 else "are"))
+    return " ".join(parts) or None
 
 
 def record_view(rec: AdjustmentRecord) -> dict[str, Any]:
@@ -327,6 +348,7 @@ def adjustments_view(res: UpdateResult, logs: Sequence[SessionLog] = ()) -> dict
                                "superseded_on": v["superseded_on"].isoformat()} for v in res.state.plan_versions],
         "notes": _msgs(res.notes),
         "days": days,
+        "days_note": None if days else (DAYS_NOTE_OLD_VERSIONS if res.records else NO_DAYS_NOTE),
     }
 
 
@@ -354,6 +376,15 @@ def _session_detail(w: Week, s) -> dict[str, Any]:
                           "pace": fmt_pace(g.pace_s_per_km)} for g in s.segments]}
 
 
+def _replan_note(res: UpdateResult) -> Optional[str]:
+    """Set while no week of the current plan version is closed yet and that version came from an R2 re-plan
+    (the newest record is the R2 record of the version before)."""
+    last = res.records[-1] if res.records else None
+    if last is None or "R2" not in last.rules_fired or res.state.plan_version != last.plan_version + 1:
+        return None
+    return REPLAN_NOTE.format(date=f"{res.state.plan_created_on:%a %d %b}")
+
+
 def today_view(r: Runner, res: UpdateResult) -> dict[str, Any]:
     """The Today screen: today's run(s), the week strip, the next runs and the race countdown."""
     today = r.today_date
@@ -372,6 +403,7 @@ def today_view(r: Runner, res: UpdateResult) -> dict[str, Any]:
                  "predicted_time": fmt_time(pz.race * c2config.DISTANCE_KM[target]),
                  "race_pace": fmt_pace(pz.race)},
         "heat_on": r.heat_on, "home_city": r.home_city,
+        "next_day_warning": None, "replan_note": None, "close_label": None,
     }
     w = current_week(res)
     if is_paused(res):
@@ -398,6 +430,10 @@ def today_view(r: Runner, res: UpdateResult) -> dict[str, Any]:
             "logged": None if l is None else {"done": l.status == DONE,
                                               "minutes": l.minutes if l.status == DONE else None}})
     if out["status"] == "active":
+        out["next_day_warning"] = NEXT_DAY_WARNING if r.next_day_would_replan(res) else None
+        out["replan_note"] = _replan_note(res)
+        nxt = next((plan.weeks[k + 1] for k, x in enumerate(plan.weeks[:-1]) if x is w), None)
+        out["close_label"] = f"Close week {w.label}, set week {nxt.label}" if nxt else f"Close week {w.label}"
         out["today_sessions"] = [_session_detail(w, s) for s in w.runs if s.date == today]
         upcoming = sorted(((x.date, x, wk) for wk in plan.weeks for x in wk.runs if x.date > today),
                           key=lambda t: t[0])[:2]
