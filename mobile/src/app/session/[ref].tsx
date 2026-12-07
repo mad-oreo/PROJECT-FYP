@@ -1,14 +1,13 @@
 // Session detail: the steps of one run (plan pace and heat pace) and its heat advice. Everything shown
 // comes from the server; heat advice never changes the plan.
 import { router, useLocalSearchParams } from "expo-router";
-import React, { useState } from "react";
+import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { getHeat, getToday } from "@/api";
 import { StepBar } from "@/charts";
 import { fmtDate, fmtKm, fmtMin } from "@/format";
 import { HeatChip, HeatLegend, HourStrip } from "@/heat";
-import { useSession } from "@/session";
 import { makeStyles, useTheme } from "@/theme";
 import type { HeatSession, HeatView, SessionDetail } from "@/types";
 import { Card, Divider, ErrorNotice, Loading, Notice, PrimaryButton, Screen, ToggleRow, ZonePill } from "@/ui";
@@ -17,13 +16,12 @@ import { useLoad } from "@/useLoad";
 export default function SessionScreen() {
   const params = useLocalSearchParams<{ ref: string }>();
   const ref = Array.isArray(params.ref) ? params.ref[0] : params.ref;
-  const { runner } = useSession();
   const styles = useStyles();
   const { type } = useTheme();
   const [indoor, setIndoor] = useState(false);
   const today = useLoad(getToday);
-  const heatWanted = !!runner?.heat_on;
-  const heat = useLoad((s) => (heatWanted ? getHeat(s, indoor ? [ref] : []) : Promise.resolve(null)));
+  // Always asked: with heat off the server answers {on: false} without fetching weather.
+  const heat = useLoad((s) => getHeat(s, indoor ? [ref] : []));
   const toggleIndoor = (v: boolean) => {
     setIndoor(v);
     heat.reload();
@@ -57,7 +55,7 @@ export default function SessionScreen() {
           <Text style={type.bodySoft}>{[fmtMin(next.planned_min), next.main_pace].filter(Boolean).join(" · ")}</Text>
         </Card>
       ) : null}
-      {view.heat_on ? (
+      {heat.data?.on || (view.heat_on && (heat.error || !heat.data)) ? (
         <HeatCard
           data={heat.error ? null : heat.data}
           h={h}

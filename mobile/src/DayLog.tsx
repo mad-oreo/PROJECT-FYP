@@ -1,15 +1,17 @@
 // Day mode of the Log tab: pick a day of this week, say whether you ran it, save it. Each save goes straight into
-// the runner's logs (POST /day); the week still closes only with the check-in in Week mode. The server checks every
-// value; this file only shows the reply.
+// the runner's logs (POST /day). The week closes with the check-in at the bottom (POST /close-week), which keeps the
+// saved runs as they are. The server checks every value; this file only shows the reply.
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
-import { ApiError, getWeek, postDay } from "@/api";
+import { ApiError, closeWeek, getWeek, postDay } from "@/api";
 import { fmtDate, fmtDayParts, fmtKm, fmtMin } from "@/format";
 import { HeatChip } from "@/heat";
+import { RecordCard, recordKey } from "@/RecordCard";
 import { useSession } from "@/session";
 import { fonts, makeStyles, useTheme } from "@/theme";
-import type { CodeName, DayBody, DayCell, LogWeather, SavedLog, TodayView, WeekSession } from "@/types";
+import type { CodeName, DayBody, DayCell, LogWeather, Meta, RecordView, SavedLog, TodayView, WeekSession } from "@/types";
+import { CheckIn, PAIN_TEXT } from "@/WeekForm";
 import { Card, ErrorNotice, Field, Loading, Notice, PrimaryButton, Row, StepFirst, ToggleRow, ZonePill, Choice } from "@/ui";
 import { useLoad } from "@/useLoad";
 
@@ -191,17 +193,53 @@ function ExtraForm({ slug, days, today, onSaved }: { slug: string; days: DayCell
   );
 }
 
+// --- close the week -----------------------------------------------------------------------------
+
+type CloseProps = { slug: string; meta: Meta; label: string; title: string; weekStart: string; onClosed: (records: RecordView[]) => void };
+
+/** The check-in alone: the runs saved above stay as they are; a planned run not saved counts as missed. */
+function CloseWeekCard({ slug, meta, label, title, weekStart, onClosed }: CloseProps) {
+  const [answers, setAnswers] = useState<number[]>(() => meta.recovery_questions.map(() => meta.default_recovery_answer));
+  const [pain, setPain] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+
+  const close = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      // week_start: if an earlier tap already closed this week, the server refuses instead of closing the next one.
+      const res = await closeWeek(slug, { recovery_answers: answers, pain, week_start: weekStart });
+      onClosed(res.submitted);
+    } catch (e) {
+      setError(asError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card title={title}>
+      <CheckIn meta={meta} answers={answers} setAnswers={setAnswers} />
+      <ToggleRow label={PAIN_TEXT} value={pain} onValueChange={setPain} />
+      {error ? <Notice kind="warning">{error.message}</Notice> : null}
+      <PrimaryButton title={label} onPress={close} busy={busy} arrow />
+    </Card>
+  );
+}
+
 // --- the day screen -----------------------------------------------------------------------------
 
 export function DayLog({ today }: { today: TodayView }) {
   const styles = useStyles();
   const { palette, type } = useTheme();
-  const { slug, bump } = useSession();
+  const { slug, bump, meta } = useSession();
   const { data: week, error, loading, reload } = useLoad(getWeek);
   const [picked, setPicked] = useState<string | null>(null);
   const [justSaved, setJustSaved] = useState<string | null>(null); // ref of the run saved a moment ago
   const [extraOpen, setExtraOpen] = useState(false);
   const [extraSaved, setExtraSaved] = useState(false);
+  const [closed, setClosed] = useState<RecordView[]>([]); // the record of the week just closed here
 
   if (!slug) return <Notice>Pick or create a runner in Settings to start.</Notice>;
   if (error && !week) {
@@ -218,15 +256,20 @@ export function DayLog({ today }: { today: TodayView }) {
     setPicked(date);
     setJustSaved(null);
     setExtraSaved(false);
+    setClosed([]);
   };
   const saved = (ref: string) => {
     setJustSaved(ref);
     setExtraSaved(false);
+    setClosed([]);
     bump(); // Today and the header refetch; this screen's two loads do too
   };
 
   return (
     <>
+      {closed.map((r) => (
+        <RecordCard key={recordKey(r)} rec={r} />
+      ))}
       <Text style={type.small}>{`Week ${today.week?.label ?? ""}. Each run you save is added to your log. Your plan changes once a week, when you close the week.`}</Text>
       {error ? <ErrorNotice error={error} onRetry={reload} /> : null}
       <View style={styles.strip}>
@@ -279,12 +322,30 @@ export function DayLog({ today }: { today: TodayView }) {
             setExtraOpen(false);
             setExtraSaved(true);
             setJustSaved(null);
+            setClosed([]);
             bump();
           }}
         />
       ) : (
         <PrimaryButton title="+ Add a run that wasn't in the plan" secondary onPress={() => setExtraOpen(true)} />
       )}
+      {meta && today.week && today.close_label ? (
+        <CloseWeekCard
+          key={`${today.week.label}|${today.week.start_date}`}
+          slug={slug}
+          meta={meta}
+          title={`Close week ${today.week.label}`}
+          label={today.close_label}
+          weekStart={today.week.start_date}
+          onClosed={(records) => {
+            setClosed(records);
+            setPicked(null);
+            setJustSaved(null);
+            setExtraSaved(false);
+            bump(); // every tab refetches: the clock moved to the next week
+          }}
+        />
+      ) : null}
       {loading ? <Text style={[type.small, { color: palette.muted }]}>Updating…</Text> : null}
     </>
   );

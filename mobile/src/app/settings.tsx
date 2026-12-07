@@ -1,9 +1,9 @@
 // Settings: heat advice, the Log tab's opening mode, redo the first-open steps, the demo clock, and which server and runner.
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
-import { ApiError, createRunner, health, listRunners, nextDay, normalizeUrl, putHeat } from "@/api";
+import { ApiError, createRunner, getToday, health, listRunners, nextDay, normalizeUrl, putHeat } from "@/api";
 import { fmtDate } from "@/format";
 import { HeatForm } from "@/HeatForm";
 import { LogMode, useLogMode, useSession } from "@/session";
@@ -37,6 +37,10 @@ export default function Settings() {
   const [newName, setNewName] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
   const runners = useLoad(() => listRunners(), false);
+  const today = useLoad(getToday); // only for next_day_warning; a runner with no plan gets a 409, ignored here
+  const [confirmNext, setConfirmNext] = useState(false);
+  const nextDayWarning = today.data?.next_day_warning ?? null;
+  useEffect(() => setConfirmNext(false), [slug]);
 
   const saved = normalizeUrl(url) === serverUrl;
 
@@ -57,8 +61,16 @@ export default function Settings() {
     }
   };
 
+  /** A day that would start a training break (R2) is moved only after the runner confirms. */
+  const askNextDay = () => {
+    setClockNote(null);
+    if (nextDayWarning) setConfirmNext(true);
+    else void advanceDay();
+  };
+
   const advanceDay = async () => {
     if (!slug) return;
+    setConfirmNext(false);
     setClockNote(null);
     try {
       const t = await nextDay(slug);
@@ -129,7 +141,13 @@ export default function Settings() {
         <Card title="Demo clock">
           <Text style={type.body}>{`Today in the app: ${fmtDate(runner.today)}`}</Text>
           <Text style={type.small}>The app's "today", for the demo.</Text>
-          <PrimaryButton title="Next day" secondary onPress={advanceDay} />
+          <PrimaryButton title="Next day" secondary onPress={askNextDay} />
+          {confirmNext && nextDayWarning ? (
+            <>
+              <Notice kind="warning">{nextDayWarning}</Notice>
+              <PrimaryButton title="Yes, move to the next day" secondary onPress={advanceDay} />
+            </>
+          ) : null}
           {clockNote ? <Notice kind={clockNote.ok ? "success" : "warning"}>{clockNote.text}</Notice> : null}
         </Card>
       ) : null}

@@ -18,8 +18,8 @@ import { useLoad } from "@/useLoad";
 export default function TodayTab() {
   const { slug, runner, metaError, reloadMeta, bump } = useSession();
   const today = useLoad(getToday);
-  const heatWanted = !!runner?.heat_on;
-  const heat = useLoad((s) => (heatWanted ? getHeat(s) : Promise.resolve(null)));
+  // Always asked: with heat off the server answers {on: false} without fetching weather.
+  const heat = useLoad(getHeat);
   const [resumeError, setResumeError] = useState<ApiError | null>(null);
 
   if (slug && !runner) {
@@ -57,7 +57,7 @@ export default function TodayTab() {
       ) : (
         <TodayBody
           view={view}
-          heat={view.heat_on ? heat.data : null}
+          heat={heat.data?.on ? heat.data : null}
           heatFailed={view.heat_on && !!heat.error}
           heatLoading={view.heat_on && heat.loading && !heat.data && !heat.error}
           onResume={doResume}
@@ -101,6 +101,7 @@ function TodayBody({ view, heat, heatFailed, heatLoading, onResume, resumeError 
         </Card>
       ) : null}
       {view.status === "finished" ? <Notice>{view.message ?? "Your plan is finished."}</Notice> : null}
+      {view.replan_note ? <Notice>{view.replan_note}</Notice> : null}
 
       {view.status === "active" && view.today_sessions.length === 0 ? (
         <StripeCard>
@@ -117,7 +118,7 @@ function TodayBody({ view, heat, heatFailed, heatLoading, onResume, resumeError 
               s={s}
               today={view.today}
               heat={heatFor(s.ref)}
-              heatOn={view.heat_on}
+              heatOn={!!heat?.on || heatFailed || heatLoading}
               heatFailed={heatFailed}
               heatLoading={heatLoading}
               attribution={heat?.attribution ?? null}
@@ -210,6 +211,8 @@ function TodayRun({ s, today, heat, heatOn, heatFailed, heatLoading, attribution
               </Text>
               {attribution ? <Text style={type.small}>{attribution}</Text> : null}
             </Pressable>
+          ) : heat?.advice ? (
+            <Text style={type.bodySoft}>{heat.advice.user_message}</Text>
           ) : heatLoading ? (
             <Text style={type.small}>Checking the weather...</Text>
           ) : null}
@@ -242,5 +245,5 @@ const useStyles = makeStyles(({ palette }) => ({
   heatTap: { gap: 6 },
   days: { flexDirection: "row", gap: 4, marginTop: 10 },
   day: { flex: 1, alignItems: "center", paddingVertical: 6, borderRadius: 8, borderWidth: 1.5, borderColor: palette.line, backgroundColor: palette.card },
-  dayToday: { borderColor: palette.red, borderWidth: 2.5 },
+  dayToday: { borderColor: palette.strong, borderWidth: 2.5 },
 }));

@@ -190,7 +190,7 @@ export default function AdaptTab() {
           data.days.length > 0 ? (
             <DaysView days={data.days} />
           ) : (
-            <Notice>No closed weeks in this plan yet.</Notice>
+            <Notice>{data.days_note ?? ""}</Notice>
           )
         ) : (
           <WeeksView data={data} />

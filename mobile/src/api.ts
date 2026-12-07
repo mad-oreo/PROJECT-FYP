@@ -2,6 +2,7 @@
 // The base URL is set by the session (see session.tsx) through setBaseUrl().
 import type {
   Adjustments,
+  CheckInBody,
   DayBody,
   HeatBody,
   HeatView,
@@ -117,6 +118,10 @@ export const getWeek = (slug: string): Promise<WeekView> => request<WeekView>("G
 
 export const postWeek = (slug: string, body: WeekBody): Promise<WeekSubmitResult> =>
   request<WeekSubmitResult>("POST", `${runner(slug)}/week`, body);
+
+/** Close the week logged day by day: check-in only (same reply as postWeek). */
+export const closeWeek = (slug: string, body: CheckInBody): Promise<WeekSubmitResult> =>
+  request<WeekSubmitResult>("POST", `${runner(slug)}/close-week`, body);
 
 export const resume = (slug: string): Promise<WeekView> => request<WeekView>("POST", `${runner(slug)}/resume`);
 

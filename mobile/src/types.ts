@@ -252,6 +252,7 @@ export type WeekView = {
   demo_clock_note: string | null;
   new_plan_note: string | null;
   rest_week_note: string | null;
+  day_saved_note: string | null; // the week already has runs saved by day: what submitting here keeps
   sessions: WeekSession[];
   presets: Record<string, Entry[]>; // keyed by Meta.presets[].code
 };
@@ -320,6 +321,7 @@ export type Adjustments = {
   replaced_versions: ReplacedVersion[];
   notes: Msg[];
   days: AdjustDay[]; // closed weeks only, same order as records
+  days_note: string | null; // the Days view's empty text; null when days is not empty
 };
 
 /** Heat on a logged run (null when heat is off or the weather was unavailable). */
@@ -425,7 +427,13 @@ export type TodayView = {
   race: RaceInfo;
   heat_on: boolean;
   home_city: string | null;
+  next_day_warning: string | null; // set when "Next day" would start a training break (R2 re-plan)
+  replan_note: string | null; // set while the current plan is a fresh R2 re-plan
+  close_label: string | null; // "Close week N, set week N+1" (active weeks only)
 };
+
+/** POST /runners/{slug}/close-week: the check-in alone; the runs saved by day stay as they are. */
+export type CheckInBody = { recovery_answers?: number[]; pain?: boolean; week_start?: string | null };
 
 /** POST /runners/{slug}/day. ref null = an extra run (needs date and done true). */
 export type DayBody = {
@@ -494,11 +502,12 @@ export type HeatSession = {
   hours: HourWbgt[]; // [] when the weather is down
 };
 
-/** GET /runners/{slug}/heat. Heat off: on false, sessions []. Weather down: 503. */
+/** GET /runners/{slug}/heat. Heat off: on false, sessions [] (no weather fetch). Weather down: still 200; each
+ *  session's advice falls back to effort guidance (W2) with level_label null and hours []. */
 export type HeatView = {
   on: boolean;
   city: string | null;
-  usual_run_time: string;
+  usual_run_time: string | null;
   baseline_wbgt: number | null;
   attribution: string;
   levels: HeatLevel[];

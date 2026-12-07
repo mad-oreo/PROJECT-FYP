@@ -3,7 +3,7 @@
 // whether a log is valid, what Component 3 does with it. The phone sends what the runner typed and
 // shows the reply; it adds up nothing and checks no range (only "is this text a number").
 import React, { useEffect, useRef, useState } from "react";
-import { StyleSheet, Switch, Text, View } from "react-native";
+import { Switch, Text, View } from "react-native";
 
 import { ApiError, getWeek, postWeek, resume } from "@/api";
 import { fmtDate, fmtKm, fmtMin, fmtRange } from "@/format";
@@ -20,7 +20,7 @@ const MANUAL_NAME = "Enter it myself";
 const MANUAL_PRESET = "as_planned";
 /** Fixed texts from the brief. */
 const FINISHED_TEXT = "Race week is done. Congratulations! See Adapt for the whole story.";
-const PAIN_TEXT = "I had pain while running this week";
+export const PAIN_TEXT = "I had pain while running this week";
 const STILL_PAIN_TEXT = "I still have pain";
 /** "I still have pain" starts on in the rest-week form (the brief and Streamlit page 4). */
 const STILL_PAIN_DEFAULT = true;
@@ -152,7 +152,7 @@ function SubmitError({ error, onCheck, busy }: { error: ApiError; onCheck: () =>
 }
 
 /** The three recovery questions, one Scale each (questions, scale and range come from GET /meta). */
-function CheckIn({ meta, answers, setAnswers }: { meta: Meta; answers: number[]; setAnswers: (a: number[]) => void }) {
+export function CheckIn({ meta, answers, setAnswers }: { meta: Meta; answers: number[]; setAnswers: (a: number[]) => void }) {
   return (
     <>
       {meta.recovery_questions.map((q, i) => (
@@ -266,6 +266,7 @@ function ActiveForm({ slug, meta, view, onSubmitted, onStale, reloading, prefill
         </StripeCard>
       ) : null}
       {view.new_plan_note ? <Notice>{view.new_plan_note}</Notice> : null}
+      {prefillSaved && view.day_saved_note ? <Notice>{view.day_saved_note}</Notice> : null}
 
       <Card title="Quick fill" aside="demo">
         <Choice options={quickFill} value={preset} onChange={pick} />

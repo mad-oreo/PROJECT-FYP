@@ -1,4 +1,4 @@
-// Plan tab: weekly km bar chart (current plan, km run, weeks PACU eased, phases), the chosen week's
+// Plan tab: weekly km bar chart (current plan, km run, weeks PACU changed, phases), the chosen week's
 // sessions as cards and the paces table. Shows the server's plan view as it is: the phone computes nothing.
 import React, { useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -100,8 +100,8 @@ function PlanBody({ plan }: { plan: PlanView }) {
         <View style={styles.legend}>
           <LegendItem color={palette.periwinkle} text="Planned" />
           <LegendItem color={palette.strong} text="Ran" />
-          <LegendItem color={palette.red} text="This week" />
-          <LegendItem color={palette.amber} text="Eased by PACU" round />
+          <LegendItem color={palette.red} text="Selected week" />
+          <LegendItem color={palette.amber} text="Changed by PACU" round />
         </View>
         <Text style={type.small}>Phase under each bar: Ba base, Bu build, Pe peak, Ta taper.</Text>
       </Card>
@@ -114,7 +114,7 @@ function PlanBody({ plan }: { plan: PlanView }) {
             <Text style={styles.weekKm}>{fmtKm(week.km)}</Text>
             {week.is_current ? <Pill text="This week" tone="teal" solid /> : null}
           </View>
-          {week.c3_changes.length > 0 ? <Notice kind="warning">{week.c3_labels[0]}</Notice> : null}
+          {week.c3_changes.length > 0 ? <Notice>{week.c3_labels.join("; ")}</Notice> : null}
           {week.sessions.map((s) => (
             <SessionRow key={s.ref} s={s} />
           ))}

@@ -43,6 +43,7 @@ export default function LogTab() {
     body = (
       <>
         <Choice options={MODES} value={mode} onChange={(c) => setMode(c === "week" ? "week" : "day")} />
+        {today.replan_note ? <Notice>{today.replan_note}</Notice> : null}
         {mode === "day" ? <DayLog today={today} /> : <WeekForm prefillSaved />}
       </>
     );
