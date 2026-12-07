@@ -119,7 +119,8 @@ below to compare).
 
 This section applies to branch `mobile-daily-use` only (not merged). The steps above are for the demo
 branch `mobile-app` (tabs Predict, Setup, Plan, Week, Adapt). On `mobile-daily-use` the tabs are
-Today / Plan / Log / Adapt, and the Predict and Setup steps are onboarding. It is type-checked and
+Today / Plan / Log / Adapt / Predict, and the Predict and Setup steps are onboarding (the Predict tab only
+shows the saved prediction; *Redo prediction* opens the onboarding form). It is type-checked and
 API-tested; nobody has run it on a phone yet. Use a new runner name.
 
 1. **First open, onboarding.** Settings, New runner, Create, then open the Today tab. It opens Predict (fill the 11 inputs,

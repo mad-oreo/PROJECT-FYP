@@ -3,13 +3,14 @@ import { Text, View } from "react-native";
 
 import { fonts, useTheme } from "@/theme";
 
-// The four daily tabs. Each screen draws its own header (logo, title, settings button).
-// Predict, Setup and Heat are the first-open flow under /onboarding.
+// The four daily tabs, then Predict (the saved race-time prediction). Each screen draws its own header
+// (logo, title, settings button). Predict, Setup and Heat are the first-open flow under /onboarding.
 const TABS = [
   { name: "index", title: "Today", glyph: "◎" }, // sun-like ring
   { name: "plan", title: "Plan", glyph: "▦" }, // calendar grid
   { name: "log", title: "Log", glyph: "✎" }, // pencil
   { name: "adapt", title: "Adapt", glyph: "↻" }, // loop arrows
+  { name: "predict", title: "Predict", glyph: "⏱" }, // stopwatch
 ] as const;
 
 /** The tab's small glyph in a rounded square: filled navy when the tab is open. */
