@@ -106,9 +106,10 @@ for the R2 check, which is the brief's intended daily behaviour.
 | `GET /runners/{slug}/today` | `today_view`: today's session(s) with segments and paces, week progress (planned and logged minutes per day), the five paces, next two runs, race date, days left, predicted time, heat summary for today's run if heat is on. |
 | `POST /runners/{slug}/day` | Save or replace one run (`DayIn`: ref or extra, done, minutes, km, rpe, start_time, indoor). Returns `today_view`. |
 | `POST /runners/{slug}/next-day` | Demo clock + 1 day (409 as in 7.1). |
-| `GET /runners/{slug}/heat?indoor=ref,...` | `heat_view`: per run of the current week inside the 7-day window, `HeatAdvice.to_dict()` plus level label and colour, plus WBGT for each allowed start hour of that day (W9 hours 05:00 to 21:00) for the hour chart. 503 on `WeatherUnavailable`. |
+| `GET /runners/{slug}/heat?indoor=ref,...` | `heat_view`: per run of the current week inside the 7-day window, `HeatAdvice.to_dict()` plus level label and colour, plus WBGT for each allowed start hour of that day (W9 hours 05:00 to 21:00) for the hour chart. 503 on `WeatherUnavailable`. (As built, 7 Dec 2026: falls back to W2 effort advice, 200; only PUT /heat gives 503.) |
 | `PUT /runners/{slug}/heat` | `{city, usual_run_time}` → `heat.set_home`; `{city: null}` turns heat off. 503 if the city cannot be found. |
-| `POST /runners/{slug}/week` | Unchanged contract; now replaces that week's saved runs (7.1). |
+| `POST /runners/{slug}/week` | Unchanged contract; now replaces that week's saved runs (7.1). (As built, 7 Dec 2026: planned runs keep the start time and treadmill flag saved by day; extra runs saved by day are kept.) |
+| `POST /runners/{slug}/close-week` | (Added 7 Dec 2026, final review.) The check-in alone; the runs saved by day stay as they are and an unlogged planned run counts as missed. Same reply as `POST /week`. Refused while paused. Optional `week_start` makes a repeated request a 409 instead of closing the next week. |
 | `GET /runners/{slug}/adjustments` | Adds `days`: per processed week, per planned session: planned minutes and km, target RPE, status, run minutes, km, RPE, average pace text, saved weather (level, WBGT mean, source, replayed_from); extra runs; the week's record. |
 | `GET /runners/{slug}/plan` | Adds per week `eased` (Component 3 changed it) for the chart dot; `km_series.ran` already exists. |
 

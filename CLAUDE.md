@@ -62,7 +62,7 @@ only `pacu/views.py` and `pacu/entries.py` shape data for them. No auth, local n
 localhost:8081/8082.
 **Daily-use redesign (D13, 7 Dec 2026), branch `mobile-daily-use`, not merged** (`mobile-app` at 59d60a3 stays the
 9 Dec demo branch): four tabs Today / Plan / Log / Adapt; first-open onboarding Predict, Set up, Heat (skippable), also
-reached from Settings; Log saves one run per day (Day mode, straight into the runner's logs) with the Week mode kept and
+reached from Settings; Log saves runs one at a time (extra runs allowed) (Day mode, straight into the runner's logs) with the Week mode kept and
 pre-filled, and the Sunday check-in closes the week; Session detail and Today show heat advice. New routes: `GET /today`,
 `POST /day`, `POST /next-day`, `GET` and `PUT /heat`; `GET /adjustments` gains `days`. Daily logging is an input change
 only (Component 3 still decides once a week); weather is Open-Meteo model data the runner cannot correct (a thesis
