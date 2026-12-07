@@ -4,15 +4,15 @@
 // own message is shown when the server answers 400.
 import { router } from "expo-router";
 import React, { useRef, useState } from "react";
-import { ScrollViewInstance, StyleSheet, Text, View } from "react-native";
+import { ScrollViewInstance, Text } from "react-native";
 
 import { ApiError, getPrediction, postPrediction } from "@/api";
-import { fmtPace, fmtTime } from "@/format";
-import { fonts, makeStyles, radius, useTheme } from "@/theme";
-import { Card, Choice, ErrorNotice, Field, Loading, Notice, PrimaryButton, Row, Screen, Section, ServerDown, TripleStripe } from "@/ui";
+import { useTheme } from "@/theme";
+import { Card, Choice, ErrorNotice, Field, Loading, Notice, PrimaryButton, Row, Screen, Section, ServerDown } from "@/ui";
 import { useLoad } from "@/useLoad";
 import { useSession } from "@/session";
-import type { CodeName, Meta, Prediction, PredictedTime, ProfileBody, RunnerProfile } from "@/types";
+import type { CodeName, Meta, Prediction, ProfileBody, RunnerProfile } from "@/types";
+import { PredictionView } from "@/prediction";
 
 /** The "no personal best" choice. It is sent as pb_distance = null. */
 const NO_PB = "None";
@@ -81,7 +81,6 @@ export default function PredictScreen() {
 // --- form ---------------------------------------------------------------------------------------
 
 function PredictForm({ slug, meta, saved, onPredicted }: { slug: string; meta: Meta; saved: Prediction; onPredicted: () => void }) {
-  const styles = useStyles();
   const { type } = useTheme();
   const { bump } = useSession();
   const p = saved.profile;
@@ -174,9 +173,6 @@ function PredictForm({ slug, meta, saved, onPredicted }: { slug: string; meta: M
     );
   };
 
-  const marathon = result.times.find((t) => t.distance === "M");
-  const others = result.times.filter((t) => t.distance !== "M");
-
   return (
     <>
       <Text style={type.bodySoft}>
@@ -184,32 +180,9 @@ function PredictForm({ slug, meta, saved, onPredicted }: { slug: string; meta: M
         from a 5K, 10K or half marathon is first converted to a marathon time the same way.
       </Text>
 
-      {result.available && marathon ? (
+      <PredictionView result={result} />
+      {result.available ? (
         <>
-          <Hero main={marathon} />
-          <Section title="Your full range" />
-          <View style={styles.tiles}>
-            {others.map((t) => (
-              <View key={t.distance} style={styles.tile}>
-                <View style={styles.tileChip}>
-                  <Text style={styles.tileChipText}>
-                    {t.name}
-                  </Text>
-                </View>
-                <Text style={styles.tileTime} numberOfLines={1} adjustsFontSizeToFit>
-                  {fmtTime(t.time_s)}
-                </Text>
-                <Text style={type.small}>{fmtPace(t.pace_s_per_km)}</Text>
-              </View>
-            ))}
-          </View>
-          <Notice>{result.error_note}</Notice>
-          {result.conversion_note ? <Notice>{result.conversion_note}</Notice> : null}
-          {result.out_of_range.map((w) => (
-            <Notice key={w} kind="warning">
-              {w}
-            </Notice>
-          ))}
           <PrimaryButton title="Continue to plan setup" onPress={() => router.replace("/onboarding/setup")} arrow />
           <Section title="Your details" aside="change and predict again" />
         </>
@@ -258,53 +231,3 @@ function PredictForm({ slug, meta, saved, onPredicted }: { slug: string; meta: M
     </>
   );
 }
-
-/** The prediction card: a white race bib with four pin holes on a navy card with the triple stripe. */
-function Hero({ main }: { main: PredictedTime }) {
-  const styles = useStyles();
-  return (
-    <View style={styles.hero}>
-      <TripleStripe />
-      <View style={styles.heroBody}>
-        <View style={styles.bib}>
-          <View style={[styles.hole, { top: 9, left: 9 }]} />
-          <View style={[styles.hole, { top: 9, right: 9 }]} />
-          <View style={[styles.hole, { bottom: 9, left: 9 }]} />
-          <View style={[styles.hole, { bottom: 9, right: 9 }]} />
-          <Text style={styles.bibEyebrow}>Predicted finish</Text>
-          <Text style={styles.bibName}>{main.name}</Text>
-          <Text style={styles.bibTime} numberOfLines={1} adjustsFontSizeToFit>
-            {fmtTime(main.time_s)}
-          </Text>
-          <View style={styles.bibPace}>
-            <Text style={styles.bibPaceLabel}>PACE</Text>
-            <Text style={styles.bibPaceValue}>{fmtPace(main.pace_s_per_km)}</Text>
-          </View>
-        </View>
-      </View>
-    </View>
-  );
-}
-
-// The bib is light in both modes, so its text colours are fixed (navy, slate, dark red), not themed.
-const BIB_SLATE = "#55617E";
-const BIB_RED = "#B81C25";
-
-const useStyles = makeStyles(({ palette, shadow, outline }) => ({
-  hero: { backgroundColor: palette.heroBg, borderRadius: radius.card, overflow: "hidden", boxShadow: shadow.red, marginRight: 4, marginBottom: 4, ...outline },
-  heroBody: { padding: 14 },
-  bib: { backgroundColor: palette.bib, borderRadius: 10, borderWidth: 1.5, borderColor: palette.bibInk, paddingVertical: 20, paddingHorizontal: 28, gap: 4 },
-  hole: { position: "absolute", width: 9, height: 9, borderRadius: 5, backgroundColor: palette.heroBg, borderWidth: 1.5, borderColor: palette.bibInk },
-  bibEyebrow: { fontFamily: fonts.heading, fontSize: 11, letterSpacing: 1.2, textTransform: "uppercase", color: BIB_RED },
-  bibName: { fontFamily: fonts.heading, fontSize: 16, color: palette.bibInk },
-  bibTime: { fontFamily: fonts.display, fontSize: 54, lineHeight: 62, letterSpacing: -1.5, color: palette.bibInk },
-  bibPace: { flexDirection: "row", alignSelf: "flex-start", alignItems: "center", gap: 7, backgroundColor: palette.periwinkle, borderWidth: 1.5, borderColor: palette.bibInk, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill, marginTop: 6 },
-  bibPaceLabel: { fontFamily: fonts.bodySemi, fontSize: 11, letterSpacing: 0.5, color: palette.bibInk },
-  bibPaceValue: { fontFamily: fonts.heading, fontSize: 14, color: palette.bibInk },
-
-  tiles: { flexDirection: "row", gap: 10 },
-  tile: { flex: 1, minWidth: 0, alignItems: "center", gap: 8, backgroundColor: palette.card, borderRadius: radius.card, paddingVertical: 14, paddingHorizontal: 8, ...outline },
-  tileChip: { backgroundColor: palette.tint, borderRadius: 12, borderWidth: 1.5, borderColor: palette.outlineColor, paddingHorizontal: 10, paddingVertical: 3, maxWidth: "100%" },
-  tileChipText: { fontFamily: fonts.heading, fontSize: 11, lineHeight: 14, textAlign: "center", color: palette.onTint },
-  tileTime: { fontFamily: fonts.display, fontSize: 19, letterSpacing: -0.4, color: palette.ink },
-}));
