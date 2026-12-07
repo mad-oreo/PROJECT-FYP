@@ -272,6 +272,8 @@ def create_app(data_dir: Optional[Path] = None) -> FastAPI:
             week = current_week(res)
             if week is None:
                 raise HTTPException(409, "No week left to submit.")
+            if body.week_start is not None and body.week_start != week.start_date:
+                raise HTTPException(409, f"The week of {body.week_start:%d %b} is already closed.")
             with engine_errors():
                 new = r.close_week(res, tuple(body.recovery_answers), body.pain)
             r.save(store.dir)  # only now: a ValueError above left the file untouched

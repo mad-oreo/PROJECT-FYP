@@ -110,10 +110,12 @@ class WeekIn(BaseModel):
 
 
 class CheckInIn(BaseModel):
-    """The Sunday check-in alone (POST /close-week): the runs were saved day by day."""
+    """The Sunday check-in alone (POST /close-week): the runs were saved day by day. ``week_start`` (optional)
+    names the week the phone showed, so a repeated request cannot close the next week too."""
 
     recovery_answers: RecoveryAnswers = Field(default_factory=_default_answers)
     pain: bool = False
+    week_start: Optional[date] = None
 
 
 def _hhmm(v: Optional[str]) -> Optional[str]:

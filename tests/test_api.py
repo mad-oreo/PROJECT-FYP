@@ -728,3 +728,14 @@ def test_heat_get_weather_down_is_200_and_saves_no_baseline(client, tmp_path, mo
     assert resp.status_code == 200 and resp.json()["on"] is True
     assert all(s["level_label"] is None and s["advice"]["user_message"] for s in resp.json()["sessions"])
     assert p.read_bytes() == before
+
+
+def test_close_week_twice_is_refused_by_week_start(client, tmp_path):
+    """A repeated close (a lost reply, then a second tap) must not close the next week as well."""
+    week, _ = _logged_by_day_file(client, tmp_path)
+    body = {**CHECK_IN, "week_start": week.start_date.isoformat()}
+    assert client.post("/runners/test-runner/close-week", json=body).status_code == 200
+    p = tmp_path / "test-runner.json"
+    before = p.read_bytes()
+    again = client.post("/runners/test-runner/close-week", json=body)
+    assert again.status_code == 409 and p.read_bytes() == before
