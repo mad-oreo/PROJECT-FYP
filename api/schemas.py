@@ -108,6 +108,13 @@ class WeekIn(BaseModel):
     pain: bool = False
 
 
+class CheckInIn(BaseModel):
+    """The Sunday check-in alone (POST /close-week): the runs were saved day by day."""
+
+    recovery_answers: RecoveryAnswers = Field(default_factory=_default_answers)
+    pain: bool = False
+
+
 def _hhmm(v: Optional[str]) -> Optional[str]:
     """A clock time as HH:MM (a format bound only)."""
     if v is None:

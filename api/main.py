@@ -33,7 +33,7 @@ from components.component3.serialize import logs_from_list
 from pacu.views import (adjustments_view, heat_view, meta_view, plan_view, prediction_view, record_view,
                         runner_view, setup_view, today_view, week_view)
 
-from .schemas import DayIn, HeatIn, PlanIn, ProfileIn, RunnerIn, WeekIn
+from .schemas import CheckInIn, DayIn, HeatIn, PlanIn, ProfileIn, RunnerIn, WeekIn
 
 NO_PREDICTION = "Do 1 · Prediction first."
 NO_PLAN = "Do 2 · Plan setup first."
@@ -103,6 +103,13 @@ def _update(r: Runner) -> Any:
         raise HTTPException(409, str(e)) from None
     except (KeyError, TypeError):
         raise HTTPException(500, f"The saved plan of '{to_slug(r.name)}' is unreadable (corrupt data file).") from None
+
+
+def _closed(r: Runner, res: Any, week: Any, new: Any) -> dict[str, Any]:
+    """Reply of POST /week and POST /close-week: the closed week's record(s) and the next week."""
+    key = (res.state.plan_version, week.label)
+    return {"submitted": [record_view(x) for x in new.records if (x.plan_version, x.week_label) == key],
+            "week": week_view(r, new)}
 
 
 def create_app(data_dir: Optional[Path] = None) -> FastAPI:
@@ -249,13 +256,26 @@ def create_app(data_dir: Optional[Path] = None) -> FastAPI:
             with engine_errors():
                 logs = logs_from_entries(week, [e.model_dump() for e in body.entries],
                                          body.extra_run.model_dump() if body.extra_run else None, is_paused(res))
+                logs = r.with_saved_details(week, logs)  # start time and treadmill saved by day, before W12
                 if r.heat_on:
                     logs = heat.attach(r, logs, store.heat_provider())
                 new = r.submit_week(res, week, logs, tuple(body.recovery_answers), body.pain)
             r.save(store.dir)  # only now: any ValueError above left the file untouched
-            key = (res.state.plan_version, week.label)
-            return {"submitted": [record_view(x) for x in new.records if (x.plan_version, x.week_label) == key],
-                    "week": week_view(r, new)}
+            return _closed(r, res, week, new)
+
+    @app.post("/runners/{slug}/close-week")
+    def post_close_week(slug: str, body: CheckInIn) -> dict[str, Any]:
+        """Close the week logged day by day: the check-in only; the saved runs stay as they are."""
+        with store.lock:
+            r = store.load(slug)
+            res = _update(r)
+            week = current_week(res)
+            if week is None:
+                raise HTTPException(409, "No week left to submit.")
+            with engine_errors():
+                new = r.close_week(res, tuple(body.recovery_answers), body.pain)
+            r.save(store.dir)  # only now: a ValueError above left the file untouched
+            return _closed(r, res, week, new)
 
     @app.post("/runners/{slug}/resume")
     def post_resume(slug: str) -> dict[str, Any]:

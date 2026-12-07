@@ -624,3 +624,59 @@ def test_heat_put_loose_time_is_400_file_unchanged(client, tmp_path, monkeypatch
 def test_day_start_time_loose_is_400(client, tmp_path):
     ref, d = _at_first_run(tmp_path)
     assert client.post("/runners/test-runner/day", json=_day(ref, d, start_time="6:30")).status_code == 400
+
+
+# --- C1: close the week from Day mode ------------------------------------------------------------
+
+def _logged_by_day_file(client, tmp_path):
+    """Through the API: a planned run at 18:00 on a treadmill and two extra runs, saved by day."""
+    r = make_runner()
+    res, week, _, _ = _first(r)
+    runs = sorted(week.runs, key=lambda x: x.date)
+    while r.today_date < runs[1].date:
+        res = r.next_day(res)
+    r.save(tmp_path)
+    ref = session_ref(week, runs[0])
+    assert client.post("/runners/test-runner/day", json=_day(ref, runs[0].date, start_time="18:00",
+                                                             indoor=True)).status_code == 200
+    for d in (week.start_date, runs[1].date):
+        extra = {"ref": None, "date": d.isoformat(), "done": True, "minutes": 20.0, "km": 3.0, "rpe": 3}
+        assert client.post("/runners/test-runner/day", json=extra).status_code == 200
+    return week, ref
+
+
+def test_close_week_route_keeps_logs(client, tmp_path):
+    week, ref = _logged_by_day_file(client, tmp_path)
+    p = tmp_path / "test-runner.json"
+    logs = Runner.load(p).logs
+    resp = client.post("/runners/test-runner/close-week", json=CHECK_IN)
+    assert resp.status_code == 200
+    j = resp.json()
+    assert set(j) == {"submitted", "week"} and j["submitted"][0]["week_label"] == week.label
+    saved = Runner.load(p)
+    assert saved.logs == logs and len(saved.checkins) == 1
+    assert saved.today_date == week.end_date + _td(days=1)
+
+
+def test_week_submit_keeps_day_details(client, tmp_path):
+    week, ref = _logged_by_day_file(client, tmp_path)
+    assert client.post("/runners/test-runner/week", json=week_body(client, "test-runner")).status_code == 200
+    logs = Runner.load(tmp_path / "test-runner.json").logs
+    mine = [l for l in logs if l["planned_session_ref"] == ref]
+    assert len(mine) == 1 and mine[0]["start_time"] == "18:00" and mine[0]["indoor"] is True
+    assert len([l for l in logs if l["planned_session_ref"] is None]) == 2
+
+
+def test_close_week_while_paused_refused_file_unchanged(client, tmp_path):
+    r = make_runner()
+    res = r.update()
+    for pain in (False, False, True, True):
+        w = current_week(res)
+        res = r.submit_week(res, w, [], (3, 3, 3), pain)
+    r.save(tmp_path)
+    p = tmp_path / "test-runner.json"
+    assert client.get("/runners/test-runner/week").json()["status"] == "paused"
+    before = p.read_bytes()
+    resp = client.post("/runners/test-runner/close-week", json=CHECK_IN)
+    assert resp.status_code == 400 and "paused" in resp.json()["detail"]
+    assert p.read_bytes() == before
