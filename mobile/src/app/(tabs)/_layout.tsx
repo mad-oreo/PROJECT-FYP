@@ -10,7 +10,7 @@ const TABS = [
   { name: "plan", title: "Plan", glyph: "▦" }, // calendar grid
   { name: "log", title: "Log", glyph: "✎" }, // pencil
   { name: "adapt", title: "Adapt", glyph: "↻" }, // loop arrows
-  { name: "predict", title: "Predict", glyph: "⏱" }, // stopwatch
+  { name: "predict", title: "Predict", glyph: "⏱︎" }, // stopwatch; U+FE0E asks for the text form, so Android does not draw a colour emoji
 ] as const;
 
 /** The tab's small glyph in a rounded square: filled navy when the tab is open. */

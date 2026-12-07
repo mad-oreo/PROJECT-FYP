@@ -37,7 +37,8 @@ export default function PredictTab() {
         <PredictionView result={data} />
         <PrimaryButton title="Redo prediction" secondary onPress={redo} />
         <Text style={type.small}>
-          The prediction comes from your profile, not from the runs you log, so it changes only when you predict again.
+          The prediction comes from your profile, not from the runs you log, so it changes only when you predict again. Your plan's
+          paces, and the time on Today, change only when you rebuild the plan.
         </Text>
       </>
     );
