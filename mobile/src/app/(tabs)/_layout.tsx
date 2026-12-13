@@ -3,17 +3,18 @@ import { Text, View } from "react-native";
 
 import { fonts, useTheme } from "@/theme";
 
-// The five steps, in order. Each screen draws its own header (logo, title, settings button).
-const STEPS = [
-  { name: "index", title: "Predict" },
-  { name: "setup", title: "Setup" },
-  { name: "plan", title: "Plan" },
-  { name: "week", title: "Week" },
-  { name: "adapt", title: "Adapt" },
+// The four daily tabs, then Predict (the saved race-time prediction). Each screen draws its own header
+// (logo, title, settings button). Predict, Setup and Heat are the first-open flow under /onboarding.
+const TABS = [
+  { name: "index", title: "Today", glyph: "◎" }, // sun-like ring
+  { name: "plan", title: "Plan", glyph: "▦" }, // calendar grid
+  { name: "log", title: "Log", glyph: "✎" }, // pencil
+  { name: "adapt", title: "Adapt", glyph: "↻" }, // loop arrows
+  { name: "predict", title: "Predict", glyph: "⏱︎" }, // stopwatch; U+FE0E asks for the text form, so Android does not draw a colour emoji
 ] as const;
 
-/** The step number in a rounded square: filled teal when the tab is open. */
-function StepIcon({ n, focused }: { n: number; focused: boolean }) {
+/** The tab's small glyph in a rounded square: filled navy when the tab is open. */
+function TabIcon({ glyph, focused }: { glyph: string; focused: boolean }) {
   const { palette } = useTheme();
   return (
     <View
@@ -26,7 +27,7 @@ function StepIcon({ n, focused }: { n: number; focused: boolean }) {
         backgroundColor: focused ? palette.strong : palette.track,
       }}
     >
-      <Text style={{ fontFamily: fonts.display, fontSize: 13, color: focused ? palette.onStrong : palette.inkSoft }}>{n}</Text>
+      <Text style={{ fontFamily: fonts.heading, fontSize: 14, lineHeight: 18, color: focused ? palette.onStrong : palette.inkSoft }}>{glyph}</Text>
     </View>
   );
 }
@@ -48,13 +49,13 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: palette.bg },
       }}
     >
-      {STEPS.map((s, i) => (
+      {TABS.map((s) => (
         <Tabs.Screen
           key={s.name}
           name={s.name}
           options={{
             title: s.title,
-            tabBarIcon: ({ focused }) => <StepIcon n={i + 1} focused={focused} />,
+            tabBarIcon: ({ focused }) => <TabIcon glyph={s.glyph} focused={focused} />,
           }}
         />
       ))}

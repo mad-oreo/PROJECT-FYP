@@ -6,12 +6,13 @@ decided by pacu and Components 1-3 (their ValueError becomes a 400 in ``api.main
 from __future__ import annotations
 
 import math
-from datetime import date
+from datetime import date, time
 from typing import Annotated, Optional
 
 from pydantic import BaseModel, Field, StrictBool, field_validator
 
 from components.component2.serialize import parse_duration
+from components.heat import config as H
 from pacu import config
 
 
@@ -39,10 +40,12 @@ class RunnerIn(BaseModel):
 
 
 class ProfileIn(BaseModel):
-    """The ten profile fields plus the personal best (``pb_distance`` None = no personal best)."""
+    """The ten profile fields (weight/height or BMI) plus the personal best (``pb_distance`` None = no personal best)."""
 
     age: Annotated[int, Field(**_limits("age"))]
-    bmi: Annotated[float, Field(**_float_limits("bmi"))]
+    bmi: Optional[Annotated[float, Field(**_float_limits("bmi"))]] = None
+    weight_kg: Optional[Annotated[float, Field(**_float_limits("weight_kg"))]] = None
+    height_cm: Optional[Annotated[float, Field(**_float_limits("height_cm"))]] = None
     gender: str
     weekly_km: Annotated[float, Field(**_float_limits("weekly_km"))]
     runs_per_week: Annotated[int, Field(**_limits("runs_per_week"))]
@@ -106,3 +109,55 @@ class WeekIn(BaseModel):
     extra_run: Optional[ExtraRunIn] = None
     recovery_answers: RecoveryAnswers = Field(default_factory=_default_answers)
     pain: bool = False
+
+
+class CheckInIn(BaseModel):
+    """The Sunday check-in alone (POST /close-week): the runs were saved day by day. ``week_start`` (optional)
+    names the week the phone showed, so a repeated request cannot close the next week too."""
+
+    recovery_answers: RecoveryAnswers = Field(default_factory=_default_answers)
+    pain: bool = False
+    week_start: Optional[date] = None
+
+
+def _hhmm(v: Optional[str]) -> Optional[str]:
+    """A clock time as HH:MM (a format bound only)."""
+    if v is None:
+        return v
+    try:
+        if len(v) != 5:  # strict HH:MM: "6:30" and "06:30:15" are refused
+            raise ValueError
+        time.fromisoformat(v)
+    except ValueError:
+        raise ValueError("must be a time like 06:30 (HH:MM)") from None
+    return v
+
+
+class DayIn(BaseModel):
+    """One run saved on the day. ``ref`` None = an extra run (needs ``date``, YYYY-MM-DD)."""
+
+    ref: Optional[str] = None
+    date: Optional[str] = None
+    done: StrictBool
+    minutes: Optional[Finite] = None
+    km: Optional[Finite] = None
+    rpe: Optional[int] = None
+    start_time: Optional[str] = None
+    indoor: bool = False
+
+    @field_validator("start_time")
+    @classmethod
+    def _start_time(cls, v: Optional[str]) -> Optional[str]:
+        return _hhmm(v)
+
+
+class HeatIn(BaseModel):
+    """Home city for the Heat Engine; ``city`` None or blank turns it off."""
+
+    city: Optional[str] = None
+    usual_run_time: str = H.USUAL_RUN_TIME_DEFAULT
+
+    @field_validator("usual_run_time")
+    @classmethod
+    def _run_time(cls, v: str) -> str:
+        return _hhmm(v) or v

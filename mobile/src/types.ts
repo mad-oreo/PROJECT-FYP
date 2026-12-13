@@ -44,6 +44,7 @@ export type RunnerView = {
   has_plan: boolean;
   heat_on: boolean;
   home_city: string | null;
+  usual_run_time: string | null; // "HH:MM"; null until heat is set up
 };
 
 // --- 1 prediction -------------------------------------------------------------------------------
@@ -61,6 +62,8 @@ export type RunnerProfile = {
   injury_history: string;
   pb_minutes: number | null; // personal best at pb_distance; null = no personal best
   pb_distance: string; // "5K" | "10K" | "HM" | "M"
+  weight_kg: number | null;
+  height_cm: number | null;
 };
 
 export type PredictedTime = {
@@ -139,6 +142,7 @@ export type PlanSession = {
   notes: Msg[];
   ref: string; // session reference used by the week log
   rule_labels: string[]; // plain names of rule_trace
+  main_pace: string | null; // pace of the main segment, "m:ss/km"
 };
 
 export type PlanWeek = {
@@ -160,6 +164,7 @@ export type PlanWeek = {
   notes: Msg[];
   sessions: PlanSession[];
   c3_changes: string[]; // rule_trace entries that Component 3 added ("C3:...")
+  c3_labels: string[]; // plain names of c3_changes ("K1: Ease next week ...")
   is_current: boolean;
 };
 
@@ -219,6 +224,21 @@ export type WeekSession = {
   zone: string | null;
   planned_min: number;
   planned_km: number;
+  /** Target RPE range [low, high] for the session's zone, or null. */
+  rpe_range: [number, number] | null;
+  /** The log already saved for this session (by day or week); null = nothing saved. */
+  saved: SavedLog | null;
+};
+
+export type SavedLog = {
+  done: boolean;
+  minutes: number | null;
+  km: number | null;
+  rpe: number | null;
+  start_time: string | null; // "HH:MM"
+  indoor: boolean;
+  /** The heat level saved with the run, or null when there is none. */
+  weather: LogWeather | null;
 };
 
 export type WeekStatus = "active" | "paused" | "finished";
@@ -234,6 +254,7 @@ export type WeekView = {
   demo_clock_note: string | null;
   new_plan_note: string | null;
   rest_week_note: string | null;
+  day_saved_note: string | null; // the week already has runs saved by day: what submitting here keeps
   sessions: WeekSession[];
   presets: Record<string, Entry[]>; // keyed by Meta.presets[].code
 };
@@ -301,17 +322,211 @@ export type Adjustments = {
   empty_note: string | null;
   replaced_versions: ReplacedVersion[];
   notes: Msg[];
+  days: AdjustDay[]; // closed weeks only, same order as records
+  days_note: string | null; // the Days view's empty text; null when days is not empty
+};
+
+/** Heat on a logged run (null when heat is off or the weather was unavailable). */
+export type LogWeather = {
+  level: number;
+  label: string | null;
+  colour: string | null;
+  wbgt_mean: number | null;
+  source: string | null;
+  replayed_from: string | null;
+};
+
+/** One planned session (or an extra run: ref/zone/planned_* null) with what was logged. */
+export type AdjustRow = {
+  ref: string | null;
+  date: string;
+  dow: string;
+  title: string;
+  zone: string | null;
+  planned_min: number | null;
+  planned_km: number | null;
+  rpe_range: [number, number] | null;
+  status: "done" | "skipped" | "missing";
+  minutes: number | null;
+  km: number | null;
+  rpe: number | null;
+  pace_text: string | null;
+  weather: LogWeather | null;
+};
+
+/** The days of one closed week. */
+export type AdjustDay = {
+  week_label: string;
+  start_date: string;
+  end_date: string;
+  record: RecordView;
+  rows: AdjustRow[];
+  extras: AdjustRow[];
 };
 
 /** POST /runners/{slug}/week response. */
 export type WeekSubmitResult = { submitted: RecordView[]; week: WeekView };
+
+// --- 6 today ------------------------------------------------------------------------------------
+
+/** Week card of the Today screen: WeekCard plus the minutes logged so far. */
+export type TodayWeek = WeekCard & { logged_min: number };
+
+/** One day of the week strip. */
+export type DayCell = {
+  date: string;
+  dow: string; // "Mon"
+  is_today: boolean;
+  session: { ref: string; title: string; zone: string | null; planned_min: number } | null;
+  logged: { done: boolean; minutes: number | null } | null;
+};
+
+export type SessionSegment = { kind: string; minutes: number; km: number; zone: string | null; pace: string };
+
+/** A planned run in full (today's run). */
+export type SessionDetail = {
+  ref: string;
+  date: string;
+  dow: string;
+  title: string;
+  zone: string | null;
+  minutes: number;
+  km: number;
+  target_rpe: number | null;
+  rpe_range: [number, number] | null;
+  main_pace: string | null;
+  segments: SessionSegment[];
+};
+
+export type NextRun = {
+  ref: string;
+  date: string;
+  dow: string;
+  title: string;
+  zone: string | null;
+  planned_min: number;
+  main_pace: string | null;
+};
+
+export type RaceInfo = {
+  name: string;
+  date: string;
+  days_left: number;
+  predicted_time: string;
+  race_pace: string;
+};
+
+/** GET /runners/{slug}/today, POST .../day and POST .../next-day. */
+export type TodayView = {
+  status: WeekStatus;
+  message: string | null;
+  today: string;
+  week: TodayWeek | null;
+  days: DayCell[]; // 7, or [] when finished
+  today_sessions: SessionDetail[];
+  next_runs: NextRun[];
+  paces: PaceRow[];
+  race: RaceInfo;
+  heat_on: boolean;
+  home_city: string | null;
+  next_day_warning: string | null; // set when "Next day" would start a training break (R2 re-plan)
+  replan_note: string | null; // set while the current plan is a fresh R2 re-plan
+  close_label: string | null; // "Close week N, set week N+1" (active weeks only)
+};
+
+/** POST /runners/{slug}/close-week: the check-in alone; the runs saved by day stay as they are. */
+export type CheckInBody = { recovery_answers?: number[]; pain?: boolean; week_start?: string | null };
+
+/** POST /runners/{slug}/day. ref null = an extra run (needs date and done true). */
+export type DayBody = {
+  ref: string | null;
+  date: string | null;
+  done: boolean;
+  minutes: number | null;
+  km: number | null;
+  rpe: number | null;
+  start_time: string | null; // "HH:MM"
+  indoor?: boolean;
+};
+
+// --- 7 heat -------------------------------------------------------------------------------------
+
+export type HeatLevel = {
+  level: number;
+  label: string;
+  colour: string;
+  lower: number | null;
+  upper: number | null;
+};
+
+export type HourWbgt = { hour: string; wbgt: number; level: number }; // hour "HH:00"
+
+/** Heat Engine advice for one run (HeatAdvice.to_dict()). */
+export type HeatAdvice = {
+  session_ref: string;
+  date: string;
+  planned_start: string | null;
+  location_city: string;
+  weather_source: string | null;
+  wbgt_mean: number | null;
+  wbgt_max: number | null;
+  heat_level: number | null;
+  heat_label: string | null;
+  baseline_wbgt: number | null;
+  pace_target_original: number | null;
+  pace_target_adjusted: number | null;
+  paces_adjusted: Record<string, number>;
+  effort_mode: boolean;
+  rpe_range: [number, number] | null;
+  hr_range: [number | null, number | null] | null;
+  best_start: string | null;
+  best_wbgt_mean: number | null;
+  best_level: number | null;
+  swap_options: string[];
+  rules_fired: string[];
+  notes: Msg[];
+  advisories: Msg[];
+  replayed_from: string | null;
+  user_message: string;
+};
+
+export type HeatSession = {
+  ref: string;
+  date: string;
+  treadmill: boolean;
+  advice: HeatAdvice | null;
+  level_label: string | null;
+  colour: string | null;
+  pace_original: string | null;
+  pace_adjusted: string | null;
+  paces_adjusted: Record<string, string>;
+  best_start: string | null; // "HH:MM"
+  hours: HourWbgt[]; // [] when the weather is down
+};
+
+/** GET /runners/{slug}/heat. Heat off: on false, sessions [] (no weather fetch). Weather down: still 200; each
+ *  session's advice falls back to effort guidance (W2) with level_label null and hours []. */
+export type HeatView = {
+  on: boolean;
+  city: string | null;
+  usual_run_time: string | null;
+  baseline_wbgt: number | null;
+  attribution: string;
+  levels: HeatLevel[];
+  sessions: HeatSession[];
+};
+
+/** PUT /runners/{slug}/heat. city null or blank turns heat off. */
+export type HeatBody = { city: string | null; usual_run_time?: string };
 
 // --- request bodies -----------------------------------------------------------------------------
 
 /** POST /runners/{slug}/prediction. Numeric bounds are Meta.input_limits. pb_distance null = no personal best. */
 export type ProfileBody = {
   age: number;
-  bmi: number;
+  bmi?: number;
+  weight_kg?: number;
+  height_cm?: number;
   gender: string;
   weekly_km: number;
   runs_per_week: number;

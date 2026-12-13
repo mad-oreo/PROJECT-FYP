@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PACU · Adapt, week by week</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0E1E45}
+.num{font-variant-numeric:tabular-nums}
+.card{background:#fff;border:1.5px solid #0E1E45;border-radius:18px}
+.eye{font-size:11px;letter-spacing:.11em;text-transform:uppercase;font-weight:700;color:#B81C25}
+.pill{display:inline-flex;align-items:center;border:1.5px solid #0E1E45;border-radius:999px;padding:1px 8px;font-size:10.5px;font-weight:700;background:#DCE7F8}
+.rec{background:#fff;border:1.5px solid #0E1E45;border-radius:16px;overflow:hidden}
+.ban{background:#0E1E45;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:8px 14px;font-size:13px;font-weight:700}
+.pair{flex:1;display:flex;gap:3px;align-items:flex-end;justify-content:center;height:112px}
+.pl{width:16px;border:1.5px solid #0E1E45;border-bottom:0;border-radius:4px 4px 0 0;background:#DCE7F8;box-sizing:border-box}
+.rn{width:16px;border:1.5px solid #0E1E45;border-bottom:0;border-radius:4px 4px 0 0;background:#0E1E45;box-sizing:border-box}
+.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-decoration:none;color:#55617E;font-size:11px;font-weight:700}
+.ti{width:26px;height:26px;border-radius:7px;background:#DCE7F8;display:flex;align-items:center;justify-content:center;color:#3F4B6B}
+.on{color:#0E1E45}.on .ti{background:#0E1E45;color:#fff}
+</style>
+</helmet>
+<div style="width:390px;height:1240px;box-sizing:border-box;background:#F3F6FB;color:#0E1E45;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column">
+
+<div style="padding:14px 18px 0;display:flex;justify-content:space-between;align-items:center">
+<div style="display:flex;align-items:center;gap:8px"><span style="width:30px;height:30px;border-radius:9px;background:#0E1E45;display:flex;align-items:center;justify-content:center"><span style="width:12px;height:12px;border-radius:6px;border:2.5px solid #D7222B;box-sizing:border-box"></span></span><b style="font-size:15px;letter-spacing:.05em">PACU</b></div>
+<a href="Settings.dc.html" aria-label="Settings" style="width:44px;height:44px;border-radius:12px;background:#DCE7F8;border:1.5px solid #0E1E45;display:flex;align-items:center;justify-content:center;box-sizing:border-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E1E45" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"></path></svg></a>
+</div>
+<div style="padding:12px 18px 0;display:flex;justify-content:space-between;align-items:flex-end">
+<div><div class="eye">How PACU adapted</div><h1 style="margin:4px 0 0;font-size:26px;font-weight:900;letter-spacing:-.02em">Adapt</h1></div>
+<div style="display:flex;gap:4px;background:#DCE7F8;border:1.5px solid #0E1E45;border-radius:14px;padding:3px;width:168px;box-sizing:border-box">
+<a href="AdaptDays.dc.html" style="flex:1;min-height:40px;display:flex;align-items:center;justify-content:center;color:#3F4B6B;font-size:13px;font-weight:700;text-decoration:none">Days</a>
+<a href="AdaptWeeks.dc.html" aria-current="page" style="flex:1;min-height:40px;display:flex;align-items:center;justify-content:center;background:#D7222B;color:#fff;border:1.5px solid #0E1E45;border-radius:10px;font-size:13px;font-weight:700;text-decoration:none">Weeks</a>
+</div>
+</div>
+
+<div style="flex:1;overflow:hidden;padding:14px 18px 18px;display:flex;flex-direction:column;gap:14px">
+
+<section class="card" style="padding:14px 14px 10px;box-shadow:4px 4px 0 #0E1E45;margin-right:4px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:15px;font-weight:700">Planned vs ran, minutes</span><span style="font-size:12.5px;color:#55617E">weeks 1-5</span></div>
+<div style="display:flex;border-bottom:1.5px solid #0E1E45;margin-top:12px" role="img" aria-label="Planned and run minutes: week 1 200 and 198, week 2 200 and 198, week 3 200 and 89, week 4 116 and 159, week 5 242 and 196">
+<div class="pair"><div class="pl" style="height:91px"></div><div class="rn" style="height:90px"></div></div>
+<div class="pair"><div class="pl" style="height:91px"></div><div class="rn" style="height:90px"></div></div>
+<div class="pair"><div class="pl" style="height:91px"></div><div class="rn" style="height:40px;background:#B5531A"></div></div>
+<div class="pair"><div class="pl" style="height:53px"></div><div class="rn" style="height:72px;background:#B5531A"></div></div>
+<div class="pair"><div class="pl" style="height:110px"></div><div class="rn" style="height:89px"></div></div>
+</div>
+<div class="num" style="display:flex;text-align:center;font-size:11px;font-weight:700;margin-top:4px"><span style="flex:1">W1<br><span style="color:#55617E;font-weight:600">99%</span></span><span style="flex:1">W2<br><span style="color:#55617E;font-weight:600">99%</span></span><span style="flex:1">W3<br><span style="color:#8A3F10">44%</span></span><span style="flex:1">W4<br><span style="color:#8A3F10">138%</span></span><span style="flex:1">W5<br><span style="color:#55617E;font-weight:600">81%</span></span></div>
+<div style="display:flex;gap:14px;font-size:11px;font-weight:600;color:#3F4B6B;margin-top:8px">
+<span style="display:flex;align-items:center;gap:5px"><span style="width:10px;height:10px;background:#DCE7F8;border:1.5px solid #0E1E45"></span>planned</span>
+<span style="display:flex;align-items:center;gap:5px"><span style="width:10px;height:10px;background:#0E1E45"></span>ran</span>
+<span style="display:flex;align-items:center;gap:5px"><span style="width:10px;height:10px;background:#B5531A"></span>far off plan</span>
+</div>
+</section>
+
+<div class="rec"><div class="ban"><span>Week 5 · 4-10 Jan</span><span class="num">81% of plan</span></div>
+<div style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:15px">Next week scaled</b><span class="num" style="font-size:13px;font-weight:700">36.4 → 32.9 km</span></div>
+<div style="font-size:13px;color:#3F4B6B;margin-top:4px;line-height:1.4">You ran less than planned this week, so next week is a bit lighter.</div>
+<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px"><span class="pill">K1 · Ease next week</span><a href="AdaptDays.dc.html" style="min-height:44px;display:flex;align-items:center;font-size:13px;font-weight:700">See days</a></div></div></div>
+
+<div class="rec"><div class="ban"><span>Week 4 · 28 Dec-3 Jan</span><span class="num">138% of plan</span></div>
+<div style="padding:10px 14px"><b style="font-size:15px">No change</b>
+<div style="font-size:13px;color:#3F4B6B;margin-top:4px;line-height:1.4">You did much more than planned. Next week stays as planned; too much too soon raises injury risk.</div>
+<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px"><span class="pill" style="background:#FBF1D6;color:#6B500E;border-color:#8A6A12">K3b · Too much too soon</span><a href="AdaptDays.dc.html" style="min-height:44px;display:flex;align-items:center;font-size:13px;font-weight:700">See days</a></div></div></div>
+
+<div class="rec"><div class="ban"><span>Week 3 · 21-27 Dec</span><span class="num">44% of plan</span></div>
+<div style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:15px">Next week scaled</b><span class="num" style="font-size:13px;font-weight:700">24.0 → 17.3 km</span></div>
+<div style="font-size:13px;color:#3F4B6B;margin-top:4px;line-height:1.4">You missed 2 sessions this week, so next week is a bit lighter.</div>
+<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px"><span style="display:flex;gap:4px;flex-wrap:wrap"><span class="pill">K1 · Ease next week</span><span class="pill">N1 · Easy runs too hard</span></span><a href="AdaptDays.dc.html" style="min-height:44px;display:flex;align-items:center;font-size:13px;font-weight:700">Days</a></div></div></div>
+
+<a href="AdaptWeeks.dc.html" style="display:flex;justify-content:space-between;align-items:center;min-height:50px;padding:0 14px;background:#fff;border:1.5px solid #0E1E45;border-radius:14px;text-decoration:none;font-size:14px;font-weight:700"><span>Weeks 1-2 · 99% · No change</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0E1E45" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></a>
+<p style="margin:0;font-size:12px;line-height:1.45;color:#55617E">Adherence is measured in minutes. PACU changes only next week, always through the plan builder, which re-checks every safety rule.</p>
+</div>
+
+<nav style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1.5px solid #0E1E45;background:#fff;height:66px">
+<a class="tab" href="Main.dc.html"><span class="ti"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path></svg></span>Today</a>
+<a class="tab" href="Plan.dc.html"><span class="ti"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg></span>Plan</a>
+<a class="tab" href="LogDay.dc.html"><span class="ti"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"></path></svg></span>Log</a>
+<a class="tab on" href="AdaptDays.dc.html"><span class="ti"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2M20 4v5h-5M4 20v-5h5"></path></svg></span>Adapt</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1240}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

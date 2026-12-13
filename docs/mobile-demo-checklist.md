@@ -70,9 +70,10 @@ firewall prompts are still to do. If something below fails on the phone, note it
 
 ## Demo script
 
-Use runners without a home city. A runner made in Streamlit with a home city has heat advice switched on,
-and then submitting a week fetches weather: with no internet the server answers 503 and the week cannot
-be submitted. Runners made on the phone never have a home city, so make the demo runners on the phone.
+Heat advice needs the internet (Open-Meteo). With no internet a week can still be submitted: the weather on
+its runs is marked unavailable and the advice falls back to effort (RPE). Only setting a home city needs the
+internet (503 if the city cannot be looked up). On this demo branch the phone has no heat screens, so runners
+made on the phone have no home city; a runner made in Streamlit with a home city has heat on.
 
 Runner files are saved in `app_data/runners/` on the laptop (git-ignored). Use new names each run, or
 delete the old files first so the demo starts clean. All numbers come from the server; the phone only
@@ -114,10 +115,55 @@ shows and sends. Use the demo clock: each submitted week moves "today" forward b
 Same API, same files: the numbers for the same runner file match Streamlit (open it with the fallback
 below to compare).
 
+## Daily-use flow (branch `mobile-daily-use`, D13)
+
+This section applies to branch `mobile-daily-use` only (not merged). The steps above are for the demo
+branch `mobile-app` (tabs Predict, Setup, Plan, Week, Adapt). On `mobile-daily-use` the tabs are
+Today / Plan / Log / Adapt / Predict, and the Predict and Setup steps are onboarding (the Predict tab only
+shows the saved prediction; *Redo prediction* opens the onboarding form). It is type-checked and
+API-tested; nobody has run it on a phone yet. Use a new runner name.
+
+1. **First open, onboarding.** Settings, New runner, Create, then open the Today tab. It opens Predict (fill the 11 inputs,
+   tap *Predict my race times*), then Set up (*Build my plan*), then Heat. On the Heat step enter a home city
+   (for example Kuala Lumpur) and a usual start time and save; do not skip, so steps 2 and 3 show heat
+   (needs internet). Look for: each step leads to the
+   next, and Heat can be skipped (not in this run). Settings also has *Redo prediction* and *Rebuild plan* (replace warning).
+2. **Today.** Look for: today's run with its main pace in large type, the zone-coloured step bar, the
+   week's minutes and days, the five paces, the next runs, race countdown and predicted time. With heat
+   on, a one-line heat summary.
+3. **Session detail.** Tap today's run. Look for: each step with plan pace and heat-adjusted pace, the heat
+   level and WBGT, WBGT by hour with the cooler start time, the level legend, the "advice only" line and
+   the Open-Meteo attribution. Turn the **treadmill toggle** on: the heat card shows "Treadmill: no heat advice for this run."
+   With no internet the heat part falls back to effort advice (run by RPE) and the rest of the screen
+   still works.
+4. **Log, Day mode.** Open the Log tab (Day is the default). Enter today's run (minutes, km, RPE, start
+   time) and save. Look for: Today shows the run as logged. Save the same session again with other numbers:
+   it replaces the first save, it does not add a second run. At the bottom, the *Close week N* card holds
+   the Sunday check-in: *Close week N, set week N+1* closes the week with the runs saved so far (a planned
+   run not saved counts as missed) and shows the week's record.
+5. **Log, Week mode.** (Instead of the Close card.) Switch to Week. Look for: the form is pre-filled with the
+   runs already saved, and a note that submitting keeps their start times, treadmill settings and extra runs.
+   Fill the rest, answer the three recovery questions (Sunday check-in) and submit. Minutes are counted once.
+6. **Settings, Next day.** Tap *Next day* a few times. Look for: the date moves one day each time. On the
+   last day of the week, with no check-in sent, *Next day* is refused (**409**): "Send the Sunday check-in
+   to close week N first." The date does not change. Send the check-in in Log, then *Next day* works.
+   If the next day would make 7 days with no run saved, *Next day* first shows a training-break warning and
+   asks *Yes, move to the next day*; after it, Today and Log say PACU rebuilt the plan (R2).
+7. **Adapt, Days and Weeks.** Look for: Days shows each session's planned vs run minutes, RPE against the
+   target range, pace and saved weather, then the week's record (rule labels only where a rule fired).
+   Weeks shows the planned vs run minutes chart and the record cards.
+8. **Settings, heat city and usual start time.** Enter a home city and a usual run time, save. Look for:
+   heat advice appears on Today and Session detail. Clear the city: heat turns off. Heat needs internet
+   (Open-Meteo); a city that cannot be found is refused.
+
+Say if asked: the plan is still decided once per week; daily logging changes only what the engine is
+given. Weather is model data for a grid cell and the runner cannot correct it.
+
 ## What to look for on every screen
 
 - No red error box and no endless spinner.
-- Tab bar with five steps: Predict, Setup, Plan, Week, Adapt. Gear icon opens Settings.
+- Tab bar with five steps: Predict, Setup, Plan, Week, Adapt (demo branch `mobile-app` only; on
+  `mobile-daily-use` the tabs are Today, Plan, Log, Adapt). Gear icon opens Settings.
 - Header shows the runner name and the demo-clock date (the date is blank until a plan exists).
 - If the server is off: "Can't reach the PACU server at <address>" with Retry and Open settings.
 - If an entry is invalid, the message is the engine's own and nothing is saved.

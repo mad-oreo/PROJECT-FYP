@@ -17,6 +17,8 @@ RULE_NAMES = {
     "F1": "Race-week protection",
     "B-19": "Break detected mid-week",
     "B-25": "Governor guard (easing would have made the week heavier)",
+    "B-5": "Taper recovery (hard sessions made easy, taper volume kept)",
+    "B-27": "Intensity before volume (hard sessions made easy to keep the load safe)",
     "CATCHUP": "Catch-up baseline (missed minutes added back)",
 }
 

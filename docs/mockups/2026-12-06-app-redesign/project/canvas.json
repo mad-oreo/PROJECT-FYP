@@ -1,0 +1,111 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-06T10:00:00Z"
+ },
+ "title": "PACU mobile — new screens draft",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 1240,
+   "title": "1 · Today (dashboard)"
+  },
+  "Session.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 1240,
+   "title": "2 · Session detail + heat"
+  },
+  "Plan.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 1240,
+   "title": "3 · Plan (visual) + paces"
+  },
+  "Settings.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 1240,
+   "title": "4 · Settings (onboarding lives here)"
+  },
+  "LogDay.dc.html": {
+   "x": 0,
+   "y": 1720,
+   "w": 390,
+   "h": 1240,
+   "title": "5 · Log · one day"
+  },
+  "LogWeek.dc.html": {
+   "x": 470,
+   "y": 1720,
+   "w": 390,
+   "h": 1240,
+   "title": "6 · Log · whole week"
+  },
+  "AdaptDays.dc.html": {
+   "x": 940,
+   "y": 1720,
+   "w": 390,
+   "h": 1240,
+   "title": "7 · Adapt · days"
+  },
+  "AdaptWeeks.dc.html": {
+   "x": 1410,
+   "y": 1720,
+   "w": 390,
+   "h": 1240,
+   "title": "8 · Adapt · weeks"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Session.dc.html",
+  "Plan.dc.html",
+  "Settings.dc.html",
+  "LogDay.dc.html",
+  "LogWeek.dc.html",
+  "AdaptDays.dc.html",
+  "AdaptWeeks.dc.html"
+ ],
+ "notes": {
+  "t1": {
+   "x": 0,
+   "y": -300,
+   "text": "Daily use: Today, session, plan, settings",
+   "kind": "title1",
+   "maxW": 1800
+  },
+  "t2": {
+   "x": 0,
+   "y": 1420,
+   "text": "Logging and adapting",
+   "kind": "title1",
+   "maxW": 1800
+  },
+  "n1": {
+   "x": 1880,
+   "y": 0,
+   "w": 360,
+   "fill": "orange",
+   "text": "DRAFT in the Gresini retro style. Sample runner = persona P03 (10K on 28 Mar 2027, 16 weeks). Plan, sessions, paces and every Adapt number are real Component 2/3 output for a made-up 5-week log (week 3 two runs missed, week 4 ran the old 24 km, week 5 at 81%). Every heat number (WBGT, levels, adjusted paces, best start) is made up for layout only.\n\nTabs become Today / Plan / Log / Adapt. Predict and Set up leave the tab bar: they run once as onboarding on first open (plus a new step 3: heat, optional), and again from Settings."
+  },
+  "n2": {
+   "x": 1880,
+   "y": 1720,
+   "w": 360,
+   "fill": "orange",
+   "text": "Daily log saves each run as it happens. Component 3 still decides once a week, at the Sunday check-in (it only changes next week, B-12 minutes). So a daily log does not make the plan adapt daily; it makes logging easier and feeds the day view in Adapt."
+  }
+ },
+ "designSystems": []
+}

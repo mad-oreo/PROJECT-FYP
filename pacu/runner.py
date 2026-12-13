@@ -10,9 +10,10 @@ when that week is submitted, so a whole plan can be run in a few minutes.
 """
 from __future__ import annotations
 
+import copy
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -36,6 +37,8 @@ from .handoff import RunnerProfile
 PRESETS = ("as_planned", "skip_one", "seventy_percent", "skip_all")
 PRESET_NAMES = {"as_planned": "Every session as planned", "skip_one": "Skip one session (not the long run)",
                 "seventy_percent": "Every session at 70% of the minutes", "skip_all": "Skip the whole week"}
+CLOSE_WEEK_FIRST = "Send the Sunday check-in to close week {label} first."
+PAUSED_NO_LOG = "The plan is paused: there is nothing to log until you resume."
 SEVENTY = 0.7  # UI DEFAULT for the quick-fill button; mirrors Component 3's SC4_FRACTION scenario
 
 
@@ -128,18 +131,34 @@ class Runner:
         """Heat Engine active for this runner: a home location is set (brief 3.1)."""
         return self.home_lat is not None and self.home_lon is not None
 
-    def submit_week(self, res: UpdateResult, week: Week, logs: list[SessionLog],
-                    recovery_answers: tuple[int, int, int], pain: bool) -> UpdateResult:
-        """Save one week's logs and check-in, move the clock to the day after the week and
-        run Component 3. Raises ValueError on an invalid log (Section 3.3)."""
+    def _week_dicts(self, week: Week) -> list[dict[str, Any]]:
+        lo, hi = week.start_date.isoformat(), week.end_date.isoformat()
+        return [d for d in self.logs if lo <= d["date"] <= hi]
+
+    def with_saved_details(self, week: Week, logs: list[SessionLog]) -> list[SessionLog]:
+        """Merge by ref: a planned log that has no start time, treadmill flag or location keeps the
+        ones saved by day for the same session (the week form does not ask for them)."""
+        saved = {l.planned_session_ref: l for l in logs_from_list(self._week_dicts(week)) if l.planned_session_ref}
+        out = []
         for log in logs:
-            validate_log(log, c3config)
-            if not week.start_date <= log.date <= week.end_date:
-                raise ValueError(f"Log date {log.date} is outside week {week.label}")
+            old = saved.get(log.planned_session_ref) if log.planned_session_ref else None
+            if old is not None and log.status == DONE and log.start_time is None and not log.indoor:
+                log = replace(log, start_time=old.start_time, indoor=old.indoor,
+                              lat=log.lat if log.lat is not None else old.lat,
+                              lon=log.lon if log.lon is not None else old.lon)
+            out.append(log)
+        return out
+
+    def _close(self, res: UpdateResult, week: Week, week_logs: Optional[list[dict[str, Any]]],
+               recovery_answers: tuple[int, int, int], pain: bool) -> UpdateResult:
+        """Replace the week's logs with ``week_logs`` (None keeps them), add the check-in, move the
+        clock to the day after the week and run Component 3. Rolls everything back on ValueError."""
         ci = WeeklyCheckIn(week.label, tuple(int(a) for a in recovery_answers), bool(pain),
                            plan_version=res.state.plan_version)
         old = (list(self.logs), list(self.checkins), self.today)
-        self.logs += logs_to_list(logs)
+        if week_logs is not None:
+            lo, hi = week.start_date.isoformat(), week.end_date.isoformat()
+            self.logs = [d for d in self.logs if not lo <= d["date"] <= hi] + week_logs
         self.checkins += checkins_to_list([ci])
         self.today = (week.end_date + timedelta(days=1)).isoformat()
         try:
@@ -147,6 +166,81 @@ class Runner:
         except ValueError:
             self.logs, self.checkins, self.today = old
             raise
+
+    def submit_week(self, res: UpdateResult, week: Week, logs: list[SessionLog],
+                    recovery_answers: tuple[int, int, int], pain: bool) -> UpdateResult:
+        """Save one week's logs and check-in, move the clock to the day after the week and
+        run Component 3. Raises ValueError on an invalid log (Section 3.3).
+
+        The planned sessions are rewritten from ``logs`` (keeping the start time and treadmill flag
+        saved by day, ``with_saved_details``); extra runs saved by day are kept, plus any in ``logs``."""
+        for log in logs:
+            validate_log(log, c3config)
+            if not week.start_date <= log.date <= week.end_date:
+                raise ValueError(f"Log date {log.date} is outside week {week.label}")
+        extras = [d for d in self._week_dicts(week) if d.get("planned_session_ref") is None]
+        return self._close(res, week, extras + logs_to_list(self.with_saved_details(week, logs)),
+                           recovery_answers, pain)
+
+    def close_week(self, res: UpdateResult, recovery_answers: tuple[int, int, int], pain: bool) -> UpdateResult:
+        """Close the current week with its check-in, keeping the runs saved by day exactly as they
+        are (an unlogged planned session counts as missed). Refused while the plan is paused."""
+        week = current_week(res)
+        if is_paused(res):
+            raise ValueError(PAUSED_NO_LOG)
+        if week is None:
+            raise ValueError("No week left to close.")
+        return self._close(res, week, None, recovery_answers, pain)
+
+    def check_day_log(self, res: UpdateResult, log: SessionLog) -> None:
+        """The checks of ``save_day_log`` without saving: ValueError on a bad log. The API calls it
+        before fetching weather, so a bad request does no weather fetch."""
+        week = current_week(res)
+        if is_paused(res):
+            raise ValueError(PAUSED_NO_LOG)
+        if week is None:
+            raise ValueError("No week left to log.")
+        validate_log(log, c3config)
+        if not week.start_date <= log.date <= min(week.end_date, self.today_date):
+            raise ValueError(f"Log date {log.date} is outside week {week.label} or after today")
+
+    def save_day_log(self, res: UpdateResult, log: SessionLog) -> UpdateResult:
+        """Save one run of the current week (replacing the same session's earlier log) and
+        run Component 3. The clock does not move. Raises ValueError on an invalid log."""
+        self.check_day_log(res, log)
+        old = list(self.logs)
+        ref = log.planned_session_ref
+        self.logs = [d for d in self.logs if ref is None or d.get("planned_session_ref") != ref]
+        self.logs += logs_to_list([log])
+        try:
+            return self.update()
+        except ValueError:
+            self.logs = old
+            raise
+
+    def next_day(self, res: UpdateResult) -> UpdateResult:
+        """Move the demo clock one day, never past the end of the current week."""
+        w = current_week(res)
+        new = self.today_date + timedelta(days=1)
+        if w is not None and new > w.end_date:
+            raise ValueError(CLOSE_WEEK_FIRST.format(label=w.label))
+        old = self.today
+        self.today = new.isoformat()
+        try:
+            return self.update()
+        except ValueError:
+            self.today = old
+            raise
+
+    def next_day_would_replan(self, res: UpdateResult) -> bool:
+        """Dry run of ``next_day`` on a copy that is never saved: True if Component 3 would then start a
+        new plan version (an R2 training break). The R2 condition itself stays in Component 3."""
+        trial = copy.deepcopy(self)
+        try:
+            new = trial.next_day(res)
+        except ValueError:
+            return False
+        return new.state.plan_version != res.state.plan_version
 
     def resume_now(self) -> UpdateResult:
         """R1 pause -> resume today (Component 3 re-plans, R2)."""

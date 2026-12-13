@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import threading
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, time
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterator, Optional
@@ -24,15 +24,16 @@ from components.component2 import generate_plan
 from components.component2.serialize import parse_duration
 from components.heat.models import WeatherUnavailable
 from pacu import config, heat
-from pacu.entries import logs_from_entries
+from pacu.entries import log_from_day_entry, logs_from_entries
 from pacu.handoff import (RunnerProfile, build_plan_inputs, load_model, pb_minutes_from_hms,
-                          predict_marathon_min, predicted_times_s)
+                          predict_marathon_min, predicted_times_s, resolve_bmi)
 from pacu.runner import Runner, current_week, is_paused, list_runners
 from pacu.runner import slug as to_slug
-from pacu.views import (adjustments_view, meta_view, plan_view, prediction_view, record_view, runner_view,
-                        setup_view, week_view)
+from components.component3.serialize import logs_from_list
+from pacu.views import (adjustments_view, heat_view, meta_view, plan_view, prediction_view, record_view,
+                        runner_view, setup_view, today_view, week_view)
 
-from .schemas import PlanIn, ProfileIn, RunnerIn, WeekIn
+from .schemas import CheckInIn, DayIn, HeatIn, PlanIn, ProfileIn, RunnerIn, WeekIn
 
 NO_PREDICTION = "Do 1 · Prediction first."
 NO_PLAN = "Do 2 · Plan setup first."
@@ -104,9 +105,16 @@ def _update(r: Runner) -> Any:
         raise HTTPException(500, f"The saved plan of '{to_slug(r.name)}' is unreadable (corrupt data file).") from None
 
 
+def _closed(r: Runner, res: Any, week: Any, new: Any) -> dict[str, Any]:
+    """Reply of POST /week and POST /close-week: the closed week's record(s) and the next week."""
+    key = (res.state.plan_version, week.label)
+    return {"submitted": [record_view(x) for x in new.records if (x.plan_version, x.week_label) == key],
+            "week": week_view(r, new)}
+
+
 def create_app(data_dir: Optional[Path] = None) -> FastAPI:
     app = FastAPI(title="PACU API", version="1")
-    app.add_middleware(CORSMiddleware, allow_origins=DEV_WEB_ORIGINS, allow_methods=["GET", "POST"],
+    app.add_middleware(CORSMiddleware, allow_origins=DEV_WEB_ORIGINS, allow_methods=["GET", "POST", "PUT"],
                        allow_headers=["Content-Type"])
     store = Store(data_dir)
 
@@ -171,13 +179,15 @@ def create_app(data_dir: Optional[Path] = None) -> FastAPI:
         with store.lock:
             r = store.load(slug)
             with engine_errors():
+                bmi = resolve_bmi(body.bmi, body.weight_kg, body.height_cm)
                 pb = None if body.pb_distance is None else pb_minutes_from_hms(body.pb_h, body.pb_m, body.pb_s)
                 profile = RunnerProfile(
-                    age=body.age, bmi=body.bmi, gender=body.gender, weekly_km=body.weekly_km,
+                    age=body.age, bmi=bmi, gender=body.gender, weekly_km=body.weekly_km,
                     runs_per_week=body.runs_per_week, long_run_km=body.long_run_km, resting_hr=body.resting_hr,
                     experience_months=body.experience_months, course=body.course,
                     injury_history=body.injury_history, pb_minutes=pb,
-                    pb_distance="M" if body.pb_distance is None else body.pb_distance)
+                    pb_distance="M" if body.pb_distance is None else body.pb_distance,
+                    weight_kg=body.weight_kg, height_cm=body.height_cm)
                 try:
                     marathon_min = predict_marathon_min(get_model(), profile)
                 except IndexError as e:  # as the Streamlit page catches it
@@ -248,13 +258,28 @@ def create_app(data_dir: Optional[Path] = None) -> FastAPI:
             with engine_errors():
                 logs = logs_from_entries(week, [e.model_dump() for e in body.entries],
                                          body.extra_run.model_dump() if body.extra_run else None, is_paused(res))
+                logs = r.with_saved_details(week, logs)  # start time and treadmill saved by day, before W12
                 if r.heat_on:
                     logs = heat.attach(r, logs, store.heat_provider())
                 new = r.submit_week(res, week, logs, tuple(body.recovery_answers), body.pain)
             r.save(store.dir)  # only now: any ValueError above left the file untouched
-            key = (res.state.plan_version, week.label)
-            return {"submitted": [record_view(x) for x in new.records if (x.plan_version, x.week_label) == key],
-                    "week": week_view(r, new)}
+            return _closed(r, res, week, new)
+
+    @app.post("/runners/{slug}/close-week")
+    def post_close_week(slug: str, body: CheckInIn) -> dict[str, Any]:
+        """Close the week logged day by day: the check-in only; the saved runs stay as they are."""
+        with store.lock:
+            r = store.load(slug)
+            res = _update(r)
+            week = current_week(res)
+            if week is None:
+                raise HTTPException(409, "No week left to submit.")
+            if body.week_start is not None and body.week_start != week.start_date:
+                raise HTTPException(409, f"The week of {body.week_start:%d %b} is already closed.")
+            with engine_errors():
+                new = r.close_week(res, tuple(body.recovery_answers), body.pain)
+            r.save(store.dir)  # only now: a ValueError above left the file untouched
+            return _closed(r, res, week, new)
 
     @app.post("/runners/{slug}/resume")
     def post_resume(slug: str) -> dict[str, Any]:
@@ -267,12 +292,73 @@ def create_app(data_dir: Optional[Path] = None) -> FastAPI:
             r.save(store.dir)
             return week_view(r, new)
 
+    # --- today, day log, heat --------------------------------------------------------------------
+
+    @app.get("/runners/{slug}/today")
+    def get_today(slug: str) -> dict[str, Any]:
+        with store.lock:
+            r = store.load(slug)
+            return today_view(r, _update(r))
+
+    @app.post("/runners/{slug}/day")
+    def post_day(slug: str, body: DayIn) -> dict[str, Any]:
+        with store.lock:
+            r = store.load(slug)
+            res = _update(r)
+            week = current_week(res)
+            if week is None:
+                raise HTTPException(409, "No week left to log.")
+            with engine_errors():
+                log = log_from_day_entry(week, body.model_dump())
+                r.check_day_log(res, log)  # a bad request fetches no weather
+                if r.heat_on:
+                    log = heat.attach(r, [log], store.heat_provider())[0]
+                new = r.save_day_log(res, log)
+            r.save(store.dir)  # only now: any ValueError above left the file untouched
+            return today_view(r, new)
+
+    @app.post("/runners/{slug}/next-day")
+    def post_next_day(slug: str) -> dict[str, Any]:
+        with store.lock:
+            r = store.load(slug)
+            res = _update(r)
+            try:
+                new = r.next_day(res)
+            except ValueError as e:  # a state conflict: the week must be closed first
+                raise HTTPException(409, str(e)) from None
+            r.save(store.dir)
+            return today_view(r, new)
+
+    @app.get("/runners/{slug}/heat")
+    def get_heat(slug: str, indoor: str = "") -> dict[str, Any]:
+        with store.lock:
+            r = store.load(slug)
+            res = _update(r)
+            before = r.heat_baseline
+            refs = frozenset(x.strip() for x in indoor.split(",") if x.strip())
+            out = heat_view(r, res, store.heat_provider(), refs)
+            if r.heat_baseline != before:
+                r.save(store.dir)
+            return out
+
+    @app.put("/runners/{slug}/heat")
+    def put_heat(slug: str, body: HeatIn) -> dict[str, Any]:
+        with store.lock:
+            r = store.load(slug)
+            if body.city is None or not body.city.strip():
+                heat.clear_home(r)
+            else:
+                heat.set_home(r, body.city.strip(), time.fromisoformat(body.usual_run_time))
+            r.save(store.dir)  # a WeatherUnavailable from set_home left the file untouched
+            return runner_view(r)
+
     # --- 5 adjustments ------------------------------------------------------------------------
 
     @app.get("/runners/{slug}/adjustments")
     def get_adjustments(slug: str) -> dict[str, Any]:
         with store.lock:
-            return adjustments_view(_update(store.load(slug)))
+            r = store.load(slug)
+            return adjustments_view(_update(r), logs_from_list(r.logs))
 
     return app
 

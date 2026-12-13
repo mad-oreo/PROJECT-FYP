@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PACU · Log whole week</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0E1E45}
+.num{font-variant-numeric:tabular-nums}
+.card{background:#fff;border:1.5px solid #0E1E45;border-radius:18px}
+.stripe{height:15px;background:linear-gradient(#D7222B 0 5px,#DCE7F8 5px 10px,#7FA5DE 10px 15px);border-bottom:1.5px solid #0E1E45}
+.eye{font-size:11px;letter-spacing:.11em;text-transform:uppercase;font-weight:700;color:#B81C25}
+.c{min-height:42px;box-sizing:border-box;border:1.5px solid #D9E1F0;border-radius:10px;background:#fff;padding:0 4px;font:700 15px Inter,sans-serif;color:#0E1E45;width:100%;text-align:center;font-variant-numeric:tabular-nums}
+.g{display:grid;grid-template-columns:7px 1fr 50px 50px 42px;column-gap:6px;align-items:center}
+.sc{min-height:44px;border:1.5px solid #0E1E45;background:#fff;border-radius:10px;font:900 15px Inter,sans-serif;color:#3F4B6B}
+.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-decoration:none;color:#55617E;font-size:11px;font-weight:700}
+.ti{width:26px;height:26px;border-radius:7px;background:#DCE7F8;display:flex;align-items:center;justify-content:center;color:#3F4B6B}
+.on{color:#0E1E45}.on .ti{background:#0E1E45;color:#fff}
+</style>
+</helmet>
+<div style="width:390px;height:1240px;box-sizing:border-box;background:#F3F6FB;color:#0E1E45;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column">
+
+<div style="padding:14px 18px 0;display:flex;justify-content:space-between;align-items:center">
+<div style="display:flex;align-items:center;gap:8px"><span style="width:30px;height:30px;border-radius:9px;background:#0E1E45;display:flex;align-items:center;justify-content:center"><span style="width:12px;height:12px;border-radius:6px;border:2.5px solid #D7222B;box-sizing:border-box"></span></span><b style="font-size:15px;letter-spacing:.05em">PACU</b></div>
+<a href="Settings.dc.html" aria-label="Settings" style="width:44px;height:44px;border-radius:12px;background:#DCE7F8;border:1.5px solid #0E1E45;display:flex;align-items:center;justify-content:center;box-sizing:border-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E1E45" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"></path></svg></a>
+</div>
+<div style="padding:12px 18px 0;display:flex;justify-content:space-between;align-items:flex-end">
+<div><div class="eye">Week 6 · 11-17 Jan</div><h1 style="margin:4px 0 0;font-size:26px;font-weight:900;letter-spacing:-.02em">Log</h1></div>
+<div style="display:flex;gap:4px;background:#DCE7F8;border:1.5px solid #0E1E45;border-radius:14px;padding:3px;width:168px;box-sizing:border-box">
+<a href="LogDay.dc.html" style="flex:1;min-height:40px;display:flex;align-items:center;justify-content:center;color:#3F4B6B;font-size:13px;font-weight:700;text-decoration:none">Day</a>
+<a href="LogWeek.dc.html" aria-current="page" style="flex:1;min-height:40px;display:flex;align-items:center;justify-content:center;background:#D7222B;color:#fff;border:1.5px solid #0E1E45;border-radius:10px;font-size:13px;font-weight:700;text-decoration:none">Week</a>
+</div>
+</div>
+
+<div style="flex:1;overflow:hidden;padding:14px 18px 18px;display:flex;flex-direction:column;gap:18px">
+
+<section class="card" style="padding:12px 12px 6px">
+<div style="display:flex;justify-content:space-between;align-items:baseline;padding:0 2px"><span style="font-size:15px;font-weight:700">Runs this week</span><span class="num" style="font-size:13px;color:#3F4B6B"><b style="font-size:17px;font-weight:900;color:#0E1E45">151</b> / 219 min</span></div>
+<div class="g" style="margin-top:10px;font-size:10px;font-weight:700;color:#55617E;letter-spacing:.04em"><span></span><span>SESSION</span><span style="text-align:center">MIN</span><span style="text-align:center">KM</span><span style="text-align:center">RPE</span></div>
+<div class="g" style="padding:8px 0;border-top:1px solid #D9E1F0;margin-top:4px"><span style="height:40px;background:#E0702F;border:1.5px solid #0E1E45;border-radius:3px"></span><span style="font-size:13px;font-weight:700">Tue · 3 × 1000 m<br><span class="num" style="font-weight:600;color:#1D5C39">✓ plan 51'</span></span><input class="c" value="49" aria-label="Tuesday minutes"><input class="c" value="7.4" aria-label="Tuesday km"><input class="c" value="7" aria-label="Tuesday RPE"></div>
+<div class="g" style="padding:8px 0;border-top:1px solid #D9E1F0"><span style="height:40px;background:#277A4B;border:1.5px solid #0E1E45;border-radius:3px"></span><span style="font-size:13px;font-weight:700">Thu · Easy 7.8 km<br><span class="num" style="font-weight:600;color:#1D5C39">✓ plan 52'</span></span><input class="c" value="50" aria-label="Thursday minutes"><input class="c" value="7.5" aria-label="Thursday km"><input class="c" value="4" aria-label="Thursday RPE"></div>
+<div class="g" style="padding:8px 0;border-top:1px solid #D9E1F0"><span style="height:40px;background:#E0B126;border:1.5px solid #0E1E45;border-radius:3px"></span><span style="font-size:13px;font-weight:700">Fri · Tempo 20 min<br><span class="num" style="font-weight:600;color:#1D5C39">✓ plan 50'</span></span><input class="c" value="52" aria-label="Friday minutes"><input class="c" value="7.6" aria-label="Friday km"><input class="c" value="6" aria-label="Friday RPE"></div>
+<div class="g" style="padding:8px 0;border-top:1px solid #D9E1F0"><span style="height:40px;background:#277A4B;border:1.5px solid #0E1E45;border-radius:3px"></span><span style="font-size:13px;font-weight:700">Sun · Long 9.9 km<br><span class="num" style="font-weight:600;color:#55617E">to do · plan 66'</span></span><input class="c" placeholder="-" aria-label="Sunday minutes"><input class="c" placeholder="-" aria-label="Sunday km"><input class="c" placeholder="-" aria-label="Sunday RPE"></div>
+<div style="display:flex;gap:16px;border-top:1px solid #D9E1F0;font-size:13.5px;font-weight:700;padding:0 2px"><a href="LogWeek.dc.html" style="min-height:44px;display:flex;align-items:center">Mark Sunday skipped</a><a href="LogWeek.dc.html" style="min-height:44px;display:flex;align-items:center">+ Extra run</a></div>
+</section>
+<div style="font-size:12.5px;color:#55617E;margin-top:-10px">Runs you saved day by day are already filled in here.</div>
+
+<section style="background:#fff;border:1.5px solid #0E1E45;border-radius:18px;overflow:hidden">
+<div class="stripe"></div>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:12px">
+<div><div style="font-size:17px;font-weight:900">Sunday check-in</div><div style="font-size:12.5px;color:#55617E;margin-top:2px">1 = very poor, 5 = very good</div></div>
+<div><div style="font-size:14px;font-weight:700;margin-bottom:6px">How well have you slept this week?</div>
+<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px"><button type="button" class="sc">1</button><button type="button" class="sc">2</button><button type="button" class="sc">3</button><button type="button" class="sc" style="background:#D7222B;color:#fff">4</button><button type="button" class="sc">5</button></div></div>
+<div><div style="font-size:14px;font-weight:700;margin-bottom:6px">How recovered do your muscles feel?</div>
+<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px"><button type="button" class="sc">1</button><button type="button" class="sc">2</button><button type="button" class="sc" style="background:#D7222B;color:#fff">3</button><button type="button" class="sc">4</button><button type="button" class="sc">5</button></div></div>
+<div><div style="font-size:14px;font-weight:700;margin-bottom:6px">How fresh and energetic do you feel?</div>
+<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px"><button type="button" class="sc">1</button><button type="button" class="sc">2</button><button type="button" class="sc">3</button><button type="button" class="sc" style="background:#D7222B;color:#fff">4</button><button type="button" class="sc">5</button></div></div>
+<label style="min-height:44px;display:flex;align-items:center;gap:10px;font-size:14px;font-weight:700;border-top:1px solid #D9E1F0;padding-top:6px"><input type="checkbox" style="width:22px;height:22px;accent-color:#D7222B"> I had pain this week</label>
+</div>
+</section>
+
+<button type="button" style="min-height:54px;border:1.5px solid #0E1E45;background:#D7222B;color:#fff;border-radius:14px;font:900 16px Inter,sans-serif;box-shadow:4px 4px 0 #0E1E45;margin-right:4px">Close week 6, set week 7</button>
+<p style="margin:-6px 0 0;font-size:12.5px;color:#3F4B6B;text-align:center">Only next week can change.</p>
+</div>
+
+<nav style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1.5px solid #0E1E45;background:#fff;height:66px">
+<a class="tab" href="Main.dc.html"><span class="ti"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path></svg></span>Today</a>
+<a class="tab" href="Plan.dc.html"><span class="ti"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg></span>Plan</a>
+<a class="tab on" href="LogDay.dc.html"><span class="ti"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"></path></svg></span>Log</a>
+<a class="tab" href="AdaptDays.dc.html"><span class="ti"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2M20 4v5h-5M4 20v-5h5"></path></svg></span>Adapt</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1240}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

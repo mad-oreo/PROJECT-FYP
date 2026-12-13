@@ -12,8 +12,9 @@ from components.component3.models import DONE, PAUSED, SKIPPED, SessionLog
 from components.component3.replay import replay
 from components.component3.serialize import checkins_from_list, logs_from_list
 from pacu import config
-from pacu.handoff import (RunnerProfile, build_plan_inputs, load_model, out_of_range, pb_hms,
-                          pb_minutes_from_hms, predict_marathon_min, predicted_times_s, typical_error_min)
+from pacu.handoff import (RunnerProfile, bmi_from_weight_height, build_plan_inputs, load_model, out_of_range,
+                          pb_hms, pb_minutes_from_hms, predict_marathon_min, predicted_times_s, resolve_bmi,
+                          typical_error_min, validate_profile)
 from pacu.runner import Runner, current_week, is_paused, preset_logs
 from personas.loader import all_personas
 from src.riegel import all_distances
@@ -88,6 +89,42 @@ def test_prediction_with_saved_model():
     assert 120 < with_pb < 420 and 120 < first < 420
     with pytest.raises(ValueError):
         predict_marathon_min(m, replace(PROFILE, gender="Unknown"))
+
+
+def test_bmi_from_weight_height():
+    assert bmi_from_weight_height(70.0, 175.0) == 22.9
+    assert bmi_from_weight_height(60.0, 160.0) == 23.4
+    for w, h in ((0.0, 175.0), (-70.0, 175.0), (70.0, 0.0), (float("nan"), 175.0), (70.0, float("inf"))):
+        with pytest.raises(ValueError):
+            bmi_from_weight_height(w, h)
+
+
+def test_resolve_bmi():
+    assert resolve_bmi(None, 70.0, 175.0) == 22.9
+    assert resolve_bmi(30.0, 70.0, 175.0) == 22.9  # weight + height takes precedence
+    assert resolve_bmi(22.5, None, None) == 22.5
+    with pytest.raises(ValueError, match="both"):
+        resolve_bmi(None, 70.0, None)
+    with pytest.raises(ValueError, match="both"):
+        resolve_bmi(None, None, 175.0)
+    with pytest.raises(ValueError, match="weight and height, or BMI"):
+        resolve_bmi(None, None, None)
+    with pytest.raises(ValueError, match="between"):
+        resolve_bmi(None, 25.0, 250.0)  # BMI = 4.0 < 12.0
+    with pytest.raises(ValueError, match="between"):
+        resolve_bmi(None, 250.0, 100.0)  # BMI = 250.0 > 45.0
+
+
+def test_profile_weight_height_backwards_compatibility():
+    legacy = RunnerProfile.from_dict(PROFILE.to_dict())
+    assert legacy.weight_kg is None and legacy.height_cm is None
+    with_wh = replace(PROFILE, weight_kg=70.0, height_cm=175.0)
+    roundtrip = RunnerProfile.from_dict(with_wh.to_dict())
+    assert roundtrip.weight_kg == 70.0 and roundtrip.height_cm == 175.0
+    assert list(roundtrip.features()) == list(PROFILE.features())
+    for bad in (replace(PROFILE, weight_kg=0.0), replace(PROFILE, height_cm=-10.0)):
+        with pytest.raises(ValueError):
+            validate_profile(bad)
 
 
 # --- runner state and the weekly loop -------------------------------------------------------

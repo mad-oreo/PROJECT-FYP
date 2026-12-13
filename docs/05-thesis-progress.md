@@ -71,15 +71,25 @@ as a frozen fallback. Design: `docs/superpowers/specs/2026-11-29-mobile-app-desi
 - [ ] Windows firewall: allow Python (port 8000) and Node (port 8081) when asked.
 - [ ] 8 Dec: rehearse the checklist end to end; no code changes that day. 9 Dec: report presentation.
 
-**Phase 2 (10 Dec 2026 to the exhibition on 3 Jan 2027), not started:**
-- [ ] Heat Engine in the app: home city in Settings, heat advice on the Week screen (Streamlit still shows it).
-- [ ] Mockup visual style (dark cards, large numbers) in place of the plain phase 1 styling.
-- [ ] Weekly-km chart (original vs current), rule-trace detail with labels.
+**Phase 2 (10 Dec 2026 to the exhibition on 3 Jan 2027).** Design D13, approved 7 Dec 2026:
+`docs/superpowers/specs/2026-12-07-mobile-daily-use-design.md`. Timing: the spec said nothing would be built
+before the 9 Dec presentation. It was built on 7 Dec 2026 on the separate branch `mobile-daily-use`, which is
+**not merged**. Branch `mobile-app` (59d60a3) is unchanged and stays the demo branch for 9 Dec. The new
+branch is type-checked and API-tested; it has not been run on a phone.
+- [x] Daily logging (Day mode, Week mode kept, `POST /day`, `POST /next-day`): built on branch `mobile-daily-use` (not merged).
+- [x] Heat Engine in the app (home city and usual start time in Settings and onboarding, heat on Today and Session detail, `GET` and `PUT /heat`): built on branch `mobile-daily-use` (not merged).
+- [x] Dashboard (Today tab, `GET /today`): built on branch `mobile-daily-use` (not merged).
+- [x] Plan charts (weekly-km chart, session cards, paces table): built on branch `mobile-daily-use` (not merged).
+- [x] Adapt Days view next to the Weeks view (`days` on `GET /adjustments`): built on branch `mobile-daily-use` (not merged).
+- [ ] Check the branch on the web build and then on the phone; merge only after that.
 - [ ] Phone screenshots for Chapter 3 (replace Figure 3.3, RPT-34) and Chapter 4, and the client-server
-      architecture figure (phone, FastAPI, `pacu`, C1/C2/C3/Heat) for Chapter 3.
+      architecture figure (phone, FastAPI, `pacu`, C1/C2/C3/Heat) for Chapter 3. The Phase 1 screenshots are out of date for the new branch.
 - [ ] Optional, only if Naji asks: an installable APK (needs an Expo account and EAS Build, so outside D12 until then).
 - [ ] Chapter 3 knock-on: Objective iii keeps "mobile application prototype", so RPT-13 ("web-based
       prototype") closes once the phone run-through passes.
+- [ ] Chapter 3 knock-on from the D13 spec (section 9): add an interface section (tabs, onboarding, daily logging as
+      input-only: Component 3 still decides once per week), heat in the app, weather as Open-Meteo model data
+      the runner cannot correct (state as a limitation), and new screenshots.
 
 ## Chapter 4 plan (when it starts)
 

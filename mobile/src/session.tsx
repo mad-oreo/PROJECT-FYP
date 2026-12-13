@@ -12,6 +12,11 @@ export const DEFAULT_SERVER_URL = "http://192.168.137.1:8000";
 
 const KEY_URL = "pacu.serverUrl";
 const KEY_SLUG = "pacu.slug";
+const KEY_LOG_MODE = "pacu.logMode";
+
+/** Which mode the Log tab opens on: one day at a time, or the whole week. Phone preference. */
+export type LogMode = "day" | "week";
+const DEFAULT_LOG_MODE: LogMode = "day";
 
 export type SessionValue = {
   serverUrl: string;
@@ -29,6 +34,9 @@ export type SessionValue = {
   refreshKey: number;
   /** Call after a submit (prediction, plan, week, resume) so every tab refetches. */
   bump: () => void;
+  /** The Log tab's opening mode (pacu.logMode in AsyncStorage). Read it with useLogMode(). */
+  logMode: LogMode;
+  setLogMode: (mode: LogMode) => void;
 };
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -59,16 +67,18 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [metaKey, setMetaKey] = useState(0);
   const [runner, setRunner] = useState<RunnerView | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [logMode, setLogModeState] = useState<LogMode>(DEFAULT_LOG_MODE);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [url, stored] = await Promise.all([readStored(KEY_URL), readStored(KEY_SLUG)]);
+      const [url, stored, mode] = await Promise.all([readStored(KEY_URL), readStored(KEY_SLUG), readStored(KEY_LOG_MODE)]);
       if (cancelled) return;
       const start = normalizeUrl(url ?? "") || DEFAULT_SERVER_URL;
       setBaseUrl(start);
       setServerUrlState(start);
       setSlugState(stored || null);
+      setLogModeState(mode === "week" ? "week" : DEFAULT_LOG_MODE);
       setReady(true);
     })();
     return () => {
@@ -87,6 +97,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setSlugState(next);
     setRunner(null);
     void writeStored(KEY_SLUG, next);
+  }, []);
+
+  const setLogMode = useCallback((mode: LogMode) => {
+    setLogModeState(mode);
+    void writeStored(KEY_LOG_MODE, mode);
   }, []);
 
   const bump = useCallback(() => setRefreshKey((k) => k + 1), []);
@@ -138,8 +153,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, [ready, slug, serverUrl, refreshKey]);
 
   const value = useMemo<SessionValue>(
-    () => ({ serverUrl, setServerUrl, slug, setSlug, meta, metaError, reloadMeta, runner, refreshKey, bump }),
-    [serverUrl, setServerUrl, slug, setSlug, meta, metaError, reloadMeta, runner, refreshKey, bump],
+    () => ({ serverUrl, setServerUrl, slug, setSlug, meta, metaError, reloadMeta, runner, refreshKey, bump, logMode, setLogMode }),
+    [serverUrl, setServerUrl, slug, setSlug, meta, metaError, reloadMeta, runner, refreshKey, bump, logMode, setLogMode],
   );
 
   if (!ready) {
@@ -156,4 +171,10 @@ export function useSession(): SessionValue {
   const v = useContext(SessionContext);
   if (!v) throw new Error("useSession must be used inside <SessionProvider>");
   return v;
+}
+
+/** The Log tab's opening mode and its setter: `const [mode, setMode] = useLogMode()`. Shared by Settings and the Log tab. */
+export function useLogMode(): [LogMode, (mode: LogMode) => void] {
+  const { logMode, setLogMode } = useSession();
+  return [logMode, setLogMode];
 }

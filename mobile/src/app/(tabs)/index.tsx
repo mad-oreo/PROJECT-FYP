@@ -1,308 +1,249 @@
-// Step 1, Predict: the profile form (Streamlit page 1) and the four predicted times.
-// The phone only collects the answers, sends them and shows what the server returns.
-// Lists (sex, course, injury, distances) and number limits come from GET /meta; the engine's
-// own message is shown when the server answers 400.
-import React, { useRef, useState } from "react";
-import { ScrollViewInstance, StyleSheet, Text, View } from "react-native";
+// Today: today's run, the week so far, paces, the next runs and the race. The server decides everything
+// (today's run, heat level, adjusted paces); this screen only lays it out. The heat row is the only part
+// that needs weather, so a weather failure shows a notice there and nothing else changes.
+import { Redirect, router } from "expo-router";
+import React, { useState } from "react";
+import { Pressable, Text, View } from "react-native";
 
-import { ApiError, getPrediction, postPrediction } from "@/api";
-import { fmtPace, fmtTime } from "@/format";
-import { fonts, makeStyles, radius, useTheme } from "@/theme";
-import { Card, Choice, ErrorNotice, Field, Loading, Notice, PrimaryButton, Row, Screen, Section, ServerDown, TripleStripe } from "@/ui";
-import { useLoad } from "@/useLoad";
+import { ApiError, getHeat, getToday, resume } from "@/api";
+import { PaceTiles, StepBar } from "@/charts";
+import { fmtDate, fmtKm, fmtMin, fmtRange } from "@/format";
+import { HeatChip } from "@/heat";
 import { useSession } from "@/session";
-import type { CodeName, Meta, Prediction, PredictedTime, ProfileBody, RunnerProfile } from "@/types";
+import { makeStyles, useTheme } from "@/theme";
+import type { DayCell, HeatSession, HeatView, SessionDetail, TodayView } from "@/types";
+import { Card, ErrorNotice, Loading, Notice, PrimaryButton, Screen, SessionCard, Section, StripeCard, ZonePill } from "@/ui";
+import { useLoad } from "@/useLoad";
 
-/** The "no personal best" choice. It is sent as pb_distance = null. */
-const NO_PB = "None";
+export default function TodayTab() {
+  const { slug, runner, metaError, reloadMeta, bump } = useSession();
+  const today = useLoad(getToday);
+  // Always asked: with heat off the server answers {on: false} without fetching weather.
+  const heat = useLoad(getHeat);
+  const [resumeError, setResumeError] = useState<ApiError | null>(null);
 
-type NumKey = "age" | "bmi" | "weekly_km" | "runs_per_week" | "long_run_km" | "resting_hr" | "experience_months";
-
-// Streamlit page 1 labels and help text (the unit moved into the box). `key` is also the name of the
-// field's entry in meta.input_limits.
-const NUM_FIELDS: Record<NumKey, { label: string; unit: string; kind: "integer" | "decimal"; help?: string }> = {
-  age: { label: "Age", unit: "years", kind: "integer" },
-  bmi: { label: "BMI", unit: "kg/m²", kind: "decimal", help: "Weight in kg divided by height in metres squared." },
-  weekly_km: { label: "Weekly running", unit: "km", kind: "decimal" },
-  runs_per_week: { label: "Runs per week", unit: "runs", kind: "integer" },
-  long_run_km: { label: "Longest recent run", unit: "km", kind: "decimal" },
-  resting_hr: { label: "Resting heart rate", unit: "bpm", kind: "integer" },
-  experience_months: { label: "Running experience", unit: "months", kind: "integer" },
-};
-const NUM_KEYS = Object.keys(NUM_FIELDS) as NumKey[];
-
-/** Blank text gives null, unreadable text NaN, otherwise the number (a comma counts as the decimal point). */
-function parseNum(text: string): number | null {
-  const t = text.trim().replace(",", ".");
-  if (t === "") return null;
-  return Number(t);
-}
-
-const strings = (xs: string[]): CodeName[] => xs.map((x) => ({ code: x, name: x }));
-
-function initialText(p: RunnerProfile | null, key: NumKey): string {
-  return p ? String(p[key]) : "";
-}
-
-function limitHint(meta: Meta, key: string, help?: string): string {
-  const lim = meta.input_limits[key];
-  const range = lim ? `Allowed: ${lim[0]} to ${lim[1]}.` : "";
-  return [help, range].filter(Boolean).join(" ");
-}
-
-// --- page ---------------------------------------------------------------------------------------
-
-export default function PredictTab() {
-  const { slug, serverUrl, meta, metaError, reloadMeta } = useSession();
-  const { data, error, reload } = useLoad(getPrediction);
-  const scroll = useRef<ScrollViewInstance>(null);
-
-  let body: React.ReactNode;
-  if (!slug) {
-    body = <Notice>Pick or create a runner in Settings to start.</Notice>;
-  } else if (metaError && !meta) {
-    body = <ErrorNotice error={metaError} onRetry={reloadMeta} />;
-  } else if (error && !data) {
-    body = <ErrorNotice error={error} onRetry={reload} />;
-  } else if (!meta || !data) {
-    body = <Loading />;
-  } else {
-    // A new runner or server remounts the form, so it never shows another runner's answers.
-    body = <PredictForm key={`${serverUrl}|${slug}`} slug={slug} meta={meta} saved={data} onPredicted={() => scroll.current?.scrollTo({ y: 0, animated: true })} />;
+  if (slug && !runner) {
+    return <Screen0>{metaError ? <ErrorNotice error={metaError} onRetry={reloadMeta} /> : <Loading />}</Screen0>;
   }
+  if (runner && !runner.has_prediction) return <Redirect href="/onboarding/predict" />;
+  if (runner && !runner.has_plan) return <Redirect href="/onboarding/setup" />;
+  if (!slug) {
+    return (
+      <Screen0>
+        <Notice>Pick or create a runner in Settings to start.</Notice>
+      </Screen0>
+    );
+  }
+
+  const refresh = () => {
+    today.reload();
+    heat.reload();
+  };
+  const doResume = async () => {
+    setResumeError(null);
+    try {
+      await resume(slug);
+      bump(); // every tab refetches
+    } catch (e) {
+      setResumeError(e instanceof ApiError ? e : new ApiError(0, String(e)));
+    }
+  };
+
+  const view = today.data;
   return (
-    <Screen eyebrow="Step 1 of 5 · Predict" title="Let's predict your race time" scrollRef={scroll}>
-      {body}
+    <Screen0 onRefresh={refresh} refreshing={today.loading && !!view}>
+      {!view ? (
+        today.error ? <ErrorNotice error={today.error} onRetry={today.reload} /> : <Loading />
+      ) : (
+        <TodayBody
+          view={view}
+          heat={heat.data?.on ? heat.data : null}
+          heatFailed={view.heat_on && !!heat.error}
+          heatLoading={view.heat_on && heat.loading && !heat.data && !heat.error}
+          onResume={doResume}
+          resumeError={resumeError}
+        />
+      )}
+    </Screen0>
+  );
+}
+
+function Screen0({ children, onRefresh, refreshing }: { children: React.ReactNode; onRefresh?: () => void; refreshing?: boolean }) {
+  return (
+    <Screen eyebrow="Today" title="Today" onRefresh={onRefresh} refreshing={refreshing}>
+      {children}
     </Screen>
   );
 }
 
-// --- form ---------------------------------------------------------------------------------------
+type BodyProps = {
+  view: TodayView;
+  heat: HeatView | null;
+  heatFailed: boolean;
+  heatLoading: boolean;
+  onResume: () => Promise<void>;
+  resumeError: ApiError | null;
+};
 
-function PredictForm({ slug, meta, saved, onPredicted }: { slug: string; meta: Meta; saved: Prediction; onPredicted: () => void }) {
-  const styles = useStyles();
+function TodayBody({ view, heat, heatFailed, heatLoading, onResume, resumeError }: BodyProps) {
   const { type } = useTheme();
-  const { bump } = useSession();
-  const p = saved.profile;
-  const pb0 = saved.pb_hms; // the server splits the saved personal best into hours, minutes and seconds
-
-  const [nums, setNums] = useState<Record<NumKey, string>>({
-    age: initialText(p, "age"),
-    bmi: initialText(p, "bmi"),
-    weekly_km: initialText(p, "weekly_km"),
-    runs_per_week: initialText(p, "runs_per_week"),
-    long_run_km: initialText(p, "long_run_km"),
-    resting_hr: initialText(p, "resting_hr"),
-    experience_months: initialText(p, "experience_months"),
-  });
-  const [gender, setGender] = useState(p ? p.gender : meta.genders[0]);
-  const [course, setCourse] = useState(p ? p.course : meta.courses[0]);
-  const [injury, setInjury] = useState(p ? p.injury_history : meta.injuries[0]);
-  const [pbDist, setPbDist] = useState(p && pb0 ? p.pb_distance : NO_PB);
-  const [pbH, setPbH] = useState(pb0 ? String(pb0.h) : "");
-  const [pbM, setPbM] = useState(pb0 ? String(pb0.m) : "");
-  const [pbS, setPbS] = useState(pb0 ? String(pb0.s) : "");
-  const [tried, setTried] = useState(false);
-  const [submitError, setSubmitError] = useState<ApiError | null>(null);
-  const [result, setResult] = useState<Prediction>(saved);
-
-  const distName = (code: string) => meta.distances.find((d) => d.code === code)?.name ?? code;
-  const pbOptions: CodeName[] = [{ code: NO_PB, name: NO_PB }, ...meta.pb_distances.map((c) => ({ code: c, name: distName(c) }))];
-  const hasPb = pbDist !== NO_PB;
-
-  // Only "is this a number" is checked here; ranges are the server's call.
-  const bad = (text: string) => {
-    const v = parseNum(text);
-    return v === null || Number.isNaN(v);
-  };
-  const pbBad = (text: string) => Number.isNaN(parseNum(text));
-  const numError = (text: string) => (tried && bad(text) ? "Enter a number." : undefined);
-  const pbError = (text: string) => (tried && pbBad(text) ? "Enter a number." : undefined);
-
-  const submit = async () => {
-    setTried(true);
-    setSubmitError(null);
-    if (NUM_KEYS.some((k) => bad(nums[k])) || (hasPb && [pbH, pbM, pbS].some(pbBad))) return;
-    const num = (k: NumKey) => Number(parseNum(nums[k]));
-    const req: ProfileBody = {
-      age: num("age"),
-      bmi: num("bmi"),
-      gender,
-      weekly_km: num("weekly_km"),
-      runs_per_week: num("runs_per_week"),
-      long_run_km: num("long_run_km"),
-      resting_hr: num("resting_hr"),
-      experience_months: num("experience_months"),
-      course,
-      injury_history: injury,
-      pb_distance: hasPb ? pbDist : null,
-    };
-    if (hasPb) {
-      // A blank PB field is left out; the server reads it as 0.
-      const h = parseNum(pbH);
-      const m = parseNum(pbM);
-      const s = parseNum(pbS);
-      if (h !== null) req.pb_h = h;
-      if (m !== null) req.pb_m = m;
-      if (s !== null) req.pb_s = s;
-    }
-    try {
-      const res = await postPrediction(slug, req);
-      setResult(res);
-      bump(); // Setup and the other tabs refetch
-      onPredicted(); // the result shows at the top of the page
-    } catch (e) {
-      setSubmitError(e instanceof ApiError ? e : new ApiError(0, String(e)));
-    }
-  };
-
-  /** One number field from NUM_FIELDS. */
-  const num = (k: NumKey) => {
-    const f = NUM_FIELDS[k];
-    return (
-      <Field
-        label={f.label}
-        unit={f.unit}
-        kind={f.kind}
-        value={nums[k]}
-        onChangeText={(t) => setNums({ ...nums, [k]: t })}
-        hint={limitHint(meta, k, f.help)}
-        error={numError(nums[k])}
-      />
-    );
-  };
-
-  const marathon = result.times.find((t) => t.distance === "M");
-  const others = result.times.filter((t) => t.distance !== "M");
+  const styles = useStyles();
+  const heatFor = (ref: string): HeatSession | undefined => heat?.sessions.find((h) => h.ref === ref);
+  const first = view.today_sessions[0] ?? null;
 
   return (
     <>
-      <Text style={type.bodySoft}>
-        Component 1 predicts your marathon time from 11 inputs. Riegel's formula then converts it to 5K, 10K and half-marathon times. A personal best
-        from a 5K, 10K or half marathon is first converted to a marathon time the same way.
-      </Text>
+      {view.status === "paused" ? (
+        <Card>
+          {view.message ? <Notice kind="warning">{view.message}</Notice> : null}
+          {resumeError ? <Notice kind="warning">{resumeError.message}</Notice> : null}
+          <PrimaryButton title="I can run again: resume today" onPress={onResume} />
+        </Card>
+      ) : null}
+      {view.status === "finished" ? <Notice>{view.message ?? "Your plan is finished."}</Notice> : null}
+      {view.replan_note ? <Notice>{view.replan_note}</Notice> : null}
 
-      {result.available && marathon ? (
+      {view.status === "active" && view.today_sessions.length === 0 ? (
+        <StripeCard>
+          <Text style={type.sectionLabel}>{`Today, ${fmtDate(view.today)}`}</Text>
+          <Text style={type.cardTitle}>Rest day</Text>
+          <Text style={type.bodySoft}>No run planned today. Rest is part of the plan.</Text>
+        </StripeCard>
+      ) : null}
+
+      {view.status === "active"
+        ? view.today_sessions.map((s) => (
+            <TodayRun
+              key={s.ref}
+              s={s}
+              today={view.today}
+              heat={heatFor(s.ref)}
+              heatOn={!!heat?.on || heatFailed || heatLoading}
+              heatFailed={heatFailed}
+              heatLoading={heatLoading}
+              attribution={heat?.attribution ?? null}
+            />
+          ))
+        : null}
+
+      {view.status === "active" && first ? (
+        <PrimaryButton title="Log today's run" onPress={() => router.push("/log")} />
+      ) : null}
+
+      {view.week ? (
         <>
-          <Hero main={marathon} />
-          <Section title="Your full range" />
-          <View style={styles.tiles}>
-            {others.map((t) => (
-              <View key={t.distance} style={styles.tile}>
-                <View style={styles.tileChip}>
-                  <Text style={styles.tileChipText}>
-                    {t.name}
-                  </Text>
-                </View>
-                <Text style={styles.tileTime} numberOfLines={1} adjustsFontSizeToFit>
-                  {fmtTime(t.time_s)}
-                </Text>
-                <Text style={type.small}>{fmtPace(t.pace_s_per_km)}</Text>
-              </View>
-            ))}
-          </View>
-          <Notice>{result.error_note}</Notice>
-          {result.conversion_note ? <Notice>{result.conversion_note}</Notice> : null}
-          {result.out_of_range.map((w) => (
-            <Notice key={w} kind="warning">
-              {w}
-            </Notice>
-          ))}
-          <Notice kind="success">Next: open the Setup tab to build your plan.</Notice>
-          <Section title="Your details" aside="change and predict again" />
+          <Section title="This week" aside={fmtRange(view.week.start_date, view.week.end_date)} />
+          <Card tint>
+            <Text style={type.small}>{`${view.week.label} · ${view.week.phase}`}</Text>
+            <Text style={type.number}>
+              {Math.round(view.week.logged_min)}
+              <Text style={type.unit}>{` / ${Math.round(view.week.planned_min)} min`}</Text>
+            </Text>
+            <View style={styles.days}>
+              {view.days.map((d) => (
+                <DayBox key={d.date} d={d} />
+              ))}
+            </View>
+          </Card>
         </>
       ) : null}
 
-      <Card title="About you">
-        <Row>
-          {num("age")}
-          {num("bmi")}
-        </Row>
-        <Choice label="Sex" options={strings(meta.genders)} value={gender} onChange={setGender} />
-      </Card>
+      <Section title="Your paces" aside="per km" />
+      <PaceTiles paces={view.paces} highlightZone={first?.zone ?? null} />
 
-      <Card title="Your running">
-        <Row>
-          {num("weekly_km")}
-          {num("runs_per_week")}
-        </Row>
-        <Row>
-          {num("long_run_km")}
-          {num("resting_hr")}
-        </Row>
-        {num("experience_months")}
-        <Choice label="Race course" options={strings(meta.courses)} value={course} onChange={setCourse} />
-        <Choice label="Injury history" options={strings(meta.injuries)} value={injury} onChange={setInjury} />
-      </Card>
-
-      <Card title="Personal best" aside="optional">
-        <Choice label="Distance" options={pbOptions} value={pbDist} onChange={setPbDist} />
-        <Text style={type.small}>Your best race time at any of the four distances. Pick None if you have not raced.</Text>
-        {hasPb ? (
-          <Row>
-            <Field label="Hours" unit="h" kind="integer" value={pbH} onChangeText={setPbH} error={pbError(pbH)} />
-            <Field label="Minutes" unit="min" kind="integer" value={pbM} onChangeText={setPbM} error={pbError(pbM)} />
-            <Field label="Seconds" unit="s" kind="integer" value={pbS} onChangeText={setPbS} error={pbError(pbS)} />
-          </Row>
-        ) : null}
-      </Card>
-
-      {tried && (NUM_KEYS.some((k) => bad(nums[k])) || (hasPb && [pbH, pbM, pbS].some(pbBad))) ? (
-        <Notice kind="warning">Fill in every field with a number first.</Notice>
+      {view.next_runs.length > 0 ? (
+        <>
+          <Section title="Next runs" />
+          {view.next_runs.map((n) => {
+            const h = heatFor(n.ref);
+            return (
+              <Pressable key={n.ref} onPress={() => router.push({ pathname: "/session/[ref]", params: { ref: n.ref } })} accessibilityRole="link" accessibilityLabel={`${n.title}, open details`}>
+                <SessionCard date={n.date} title={n.title} detail={[fmtMin(n.planned_min), n.main_pace].filter(Boolean).join(" · ")} zone={n.zone}>
+                  {h && h.level_label && h.colour ? <HeatChip level={h.advice?.heat_level} label={h.level_label} colour={h.colour} /> : null}
+                </SessionCard>
+              </Pressable>
+            );
+          })}
+        </>
       ) : null}
-      {submitError ? submitError.status === 0 ? <ServerDown onRetry={submit} /> : <Notice kind="error">{submitError.message}</Notice> : null}
-      <PrimaryButton title={result.available ? "Predict again" : "Predict my race time"} onPress={submit} arrow />
-      <Text style={type.small}>{meta.notice}</Text>
+
+      <Section title="Race" />
+      <StripeCard>
+        <Text style={type.cardTitle}>{`${view.race.name} · ${fmtDate(view.race.date)}`}</Text>
+        <Text style={type.bodySoft}>{`Predicted ${view.race.predicted_time} · ${view.race.race_pace}`}</Text>
+        <Text style={type.number}>
+          {view.race.days_left}
+          <Text style={type.unit}>{" days to go"}</Text>
+        </Text>
+      </StripeCard>
     </>
   );
 }
 
-/** The prediction card: a white race bib with four pin holes on a navy card with the triple stripe. */
-function Hero({ main }: { main: PredictedTime }) {
+function TodayRun({ s, today, heat, heatOn, heatFailed, heatLoading, attribution }: { s: SessionDetail; today: string; heat?: HeatSession; heatOn: boolean; heatFailed: boolean; heatLoading: boolean; attribution: string | null }) {
+  const { type, palette } = useTheme();
   const styles = useStyles();
+  const open = () => router.push({ pathname: "/session/[ref]", params: { ref: s.ref } });
+  const hasHeat = !!heat && !!heat.level_label && !!heat.colour;
   return (
-    <View style={styles.hero}>
-      <TripleStripe />
-      <View style={styles.heroBody}>
-        <View style={styles.bib}>
-          <View style={[styles.hole, { top: 9, left: 9 }]} />
-          <View style={[styles.hole, { top: 9, right: 9 }]} />
-          <View style={[styles.hole, { bottom: 9, left: 9 }]} />
-          <View style={[styles.hole, { bottom: 9, right: 9 }]} />
-          <Text style={styles.bibEyebrow}>Predicted finish</Text>
-          <Text style={styles.bibName}>{main.name}</Text>
-          <Text style={styles.bibTime} numberOfLines={1} adjustsFontSizeToFit>
-            {fmtTime(main.time_s)}
-          </Text>
-          <View style={styles.bibPace}>
-            <Text style={styles.bibPaceLabel}>PACE</Text>
-            <Text style={styles.bibPaceValue}>{fmtPace(main.pace_s_per_km)}</Text>
-          </View>
-        </View>
+    <StripeCard>
+      <View style={styles.head}>
+        <Text style={[type.sectionLabel, styles.flex]}>{`Today, ${fmtDate(today)}`}</Text>
+        <ZonePill zone={s.zone} />
       </View>
+      <Text style={type.cardTitle}>{s.title}</Text>
+      {s.main_pace ? <Text style={[type.pageTitle, styles.bigPace]}>{s.main_pace}</Text> : null}
+      <StepBar segments={s.segments} />
+      <Text style={type.small}>
+        {`${fmtMin(s.minutes)} total · ${fmtKm(s.km)}`}
+        {s.rpe_range ? ` · feel: RPE ${s.rpe_range[0]}-${s.rpe_range[1]}` : ""}
+      </Text>
+      {heatOn ? (
+        <View style={styles.heatRow}>
+          {heatFailed ? (
+            <Notice kind="warning">Weather is unavailable, so there is no heat advice right now.</Notice>
+          ) : hasHeat && heat ? (
+            <Pressable onPress={open} accessibilityRole="link" accessibilityLabel="Heat advice for today's run, open details" style={styles.heatTap}>
+              <HeatChip level={heat.advice?.heat_level} label={heat.level_label ?? ""} colour={heat.colour ?? palette.faint} />
+              <Text style={type.bodySoft}>
+                {heat.pace_adjusted ? `Heat pace ${heat.pace_adjusted}. ` : "Run by feel in this heat. "}
+                {heat.best_start ? `Cooler at ${heat.best_start}.` : ""}
+              </Text>
+              {attribution ? <Text style={type.small}>{attribution}</Text> : null}
+            </Pressable>
+          ) : heat?.advice ? (
+            <Text style={type.bodySoft}>{heat.advice.user_message}</Text>
+          ) : heatLoading ? (
+            <Text style={type.small}>Checking the weather...</Text>
+          ) : null}
+        </View>
+      ) : null}
+      <Pressable onPress={open} accessibilityRole="link" accessibilityLabel="Session details">
+        <Text style={[type.label, { color: palette.strong }]}>Details  →</Text>
+      </Pressable>
+    </StripeCard>
+  );
+}
+
+function DayBox({ d }: { d: DayCell }) {
+  const styles = useStyles();
+  const { type } = useTheme();
+  const text = d.logged ? (d.logged.done ? `✓ ${Math.round(d.logged.minutes ?? 0)}'` : "skip") : d.session ? `${Math.round(d.session.planned_min)}'` : "rest";
+  return (
+    <View style={[styles.day, d.is_today && styles.dayToday]} accessible accessibilityLabel={`${d.dow}${d.is_today ? " today" : ""}: ${text}`}>
+      <Text style={type.small}>{d.dow}</Text>
+      <Text style={type.label}>{text}</Text>
     </View>
   );
 }
 
-// The bib is light in both modes, so its text colours are fixed (navy, slate, dark red), not themed.
-const BIB_SLATE = "#55617E";
-const BIB_RED = "#B81C25";
-
-const useStyles = makeStyles(({ palette, shadow, outline }) => ({
-  hero: { backgroundColor: palette.heroBg, borderRadius: radius.card, overflow: "hidden", boxShadow: shadow.red, marginRight: 4, marginBottom: 4, ...outline },
-  heroBody: { padding: 14 },
-  bib: { backgroundColor: palette.bib, borderRadius: 10, borderWidth: 1.5, borderColor: palette.bibInk, paddingVertical: 20, paddingHorizontal: 28, gap: 4 },
-  hole: { position: "absolute", width: 9, height: 9, borderRadius: 5, backgroundColor: palette.heroBg, borderWidth: 1.5, borderColor: palette.bibInk },
-  bibEyebrow: { fontFamily: fonts.heading, fontSize: 11, letterSpacing: 1.2, textTransform: "uppercase", color: BIB_RED },
-  bibName: { fontFamily: fonts.heading, fontSize: 16, color: palette.bibInk },
-  bibTime: { fontFamily: fonts.display, fontSize: 54, lineHeight: 62, letterSpacing: -1.5, color: palette.bibInk },
-  bibPace: { flexDirection: "row", alignSelf: "flex-start", alignItems: "center", gap: 7, backgroundColor: palette.periwinkle, borderWidth: 1.5, borderColor: palette.bibInk, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill, marginTop: 6 },
-  bibPaceLabel: { fontFamily: fonts.bodySemi, fontSize: 11, letterSpacing: 0.5, color: palette.bibInk },
-  bibPaceValue: { fontFamily: fonts.heading, fontSize: 14, color: palette.bibInk },
-
-  tiles: { flexDirection: "row", gap: 10 },
-  tile: { flex: 1, minWidth: 0, alignItems: "center", gap: 8, backgroundColor: palette.card, borderRadius: radius.card, paddingVertical: 14, paddingHorizontal: 8, ...outline },
-  tileChip: { backgroundColor: palette.tint, borderRadius: 12, borderWidth: 1.5, borderColor: palette.outlineColor, paddingHorizontal: 10, paddingVertical: 3, maxWidth: "100%" },
-  tileChipText: { fontFamily: fonts.heading, fontSize: 11, lineHeight: 14, textAlign: "center", color: palette.onTint },
-  tileTime: { fontFamily: fonts.display, fontSize: 19, letterSpacing: -0.4, color: palette.ink },
+const useStyles = makeStyles(({ palette }) => ({
+  flex: { flex: 1 },
+  head: { flexDirection: "row", alignItems: "center", gap: 8 },
+  bigPace: { fontSize: 44, lineHeight: 50 },
+  heatRow: { gap: 6, borderTopWidth: 1, borderTopColor: palette.line, paddingTop: 10 },
+  heatTap: { gap: 6 },
+  days: { flexDirection: "row", gap: 4, marginTop: 10 },
+  day: { flex: 1, alignItems: "center", paddingVertical: 6, borderRadius: 8, borderWidth: 1.5, borderColor: palette.line, backgroundColor: palette.card },
+  dayToday: { borderColor: palette.strong, borderWidth: 2.5 },
 }));

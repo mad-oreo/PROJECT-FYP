@@ -17,6 +17,7 @@ from pacu.entries import logs_from_entries
 from pacu.handoff import RunnerProfile, pb_hms, predicted_times_s, typical_error_min
 from pacu.labels import ACTION_NAMES
 from pacu.runner import PRESETS, Runner, current_week, preset_logs
+from pacu.views import _session_detail
 from pacu.views import (adjustments_view, meta_view, plan_view, prediction_view, record_view, runner_view,
                         setup_view, week_view)
 from personas.loader import all_personas
@@ -98,7 +99,7 @@ def test_views_handle_an_empty_runner():
     r = Runner("A")
     assert prediction_view(r)["available"] is False
     assert runner_view(r) == {"name": "A", "slug": "a", "today": None, "has_prediction": False,
-                              "has_plan": False, "heat_on": False, "home_city": None}
+                              "has_plan": False, "heat_on": False, "home_city": None, "usual_run_time": None}
 
 
 # --- setup ----------------------------------------------------------------------------------
@@ -157,6 +158,25 @@ def test_plan_view_shows_what_was_run_and_c3_changes():
     assert [p["km"] for p in v["km_series"]["ran"]] == [h.actual_km for h in res.state.history]
     assert any(w["c3_changes"] and all(c.startswith("C3:") for c in w["c3_changes"]) for w in v["weeks"])
     json.dumps(v)
+
+
+def test_plan_view_sessions_carry_main_pace():
+    r = planned_runner(); res = r.update(); v = plan_view(r, res)
+    for pw, w in zip(v["weeks"], res.plan.weeks):
+        for sd, s in zip(pw["sessions"], w.sessions):
+            assert sd["main_pace"] == _session_detail(w, s)["main_pace"]
+    assert any(sd["main_pace"] for pw in v["weeks"] for sd in pw["sessions"])
+
+
+def test_plan_view_labels_c3_changes():
+    r = planned_runner(); res = r.update()
+    for _ in range(2):
+        w = current_week(res); res = r.submit_week(res, w, preset_logs(w, "skip_one"), (4, 4, 4), False)
+    changed = [w for w in plan_view(r, res)["weeks"] if w["c3_changes"]]
+    assert changed
+    for w in changed:
+        assert len(w["c3_labels"]) == len(w["c3_changes"])
+    assert any(w["c3_labels"][0].startswith("K1: ") for w in changed)
 
 
 # --- week -----------------------------------------------------------------------------------
@@ -323,3 +343,218 @@ def test_record_view_texts_are_none_without_the_numbers():
             assert v["compliance_text"] is None and v["next_level_change_text"] is not None
         else:
             assert v["next_level_change_text"] is None and v["compliance_text"] is not None
+
+
+# --- daily use: Today, saved prefill, Adapt day rows (task 2) --------------------------------------
+
+from components.component2 import config as c2config  # noqa: E402
+from components.component2.zones import fmt_time  # noqa: E402
+from components.component3.models import DONE, SKIPPED, SessionLog  # noqa: E402
+from pacu.runner import PAUSED_NO_LOG  # noqa: E402,F401
+from pacu.views import FINISHED_MESSAGE, PAUSED_MESSAGE, today_view  # noqa: E402
+
+TODAY_KEYS = {"status", "message", "today", "week", "days", "today_sessions", "next_runs", "paces", "race",
+              "heat_on", "home_city", "next_day_warning", "replan_note", "close_label"}
+
+
+def _advance_to(r, res, day):
+    while r.today_date < day:
+        res = r.next_day(res)
+    return res
+
+
+def _hard_or_first(w):
+    runs = sorted(w.runs, key=lambda s: s.date)
+    return next((s for s in runs if s.slot == "HARD"), runs[0])
+
+
+def test_today_view_keys_and_week():
+    r = planned_runner(); res = r.update()
+    v = today_view(r, res)
+    assert set(v) == TODAY_KEYS and v["status"] == "active" and v["message"] is None
+    assert len(v["days"]) == 7 and sum(d["is_today"] for d in v["days"]) == 1
+    assert [d["dow"] for d in v["days"]] == ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    assert v["race"]["days_left"] == (res.plan.inputs.race_date - r.today_date).days
+    assert v["race"]["predicted_time"] == fmt_time(
+        res.plan.context.paces.race * c2config.DISTANCE_KM[res.plan.inputs.target_distance])
+    assert v["week"]["logged_min"] == 0 and v["paces"] == plan_view(r, res)["paces"]
+    assert len(v["next_runs"]) <= 2 and all(n["date"] > v["today"] for n in v["next_runs"])
+    json.dumps(v)
+
+
+def test_today_view_session_detail_segments():
+    r = planned_runner(); res = r.update()
+    w = current_week(res); s = _hard_or_first(w)
+    res = _advance_to(r, res, s.date)
+    v = today_view(r, res)
+    d = v["today_sessions"][0]
+    assert d["ref"] == session_ref(w, s)
+    assert abs(sum(g["minutes"] for g in d["segments"]) - d["minutes"]) <= 1
+    assert d["rpe_range"] == list(c2config.ZONE_RPE_RANGE[d["zone"]])
+    assert d["main_pace"] and {"kind", "minutes", "km", "zone", "pace"} <= set(d["segments"][0])
+
+
+def test_today_view_logged_minutes_after_day_log():
+    r = planned_runner(); res = r.update()
+    w = current_week(res); s = sorted(w.runs, key=lambda x: x.date)[0]
+    res = _advance_to(r, res, s.date)
+    res = r.save_day_log(res, SessionLog(s.date, session_ref(w, s), DONE, minutes=30.0, rpe=4, km=5.0))
+    v = today_view(r, res)
+    assert v["week"]["logged_min"] == 30
+    day = next(d for d in v["days"] if d["date"] == s.date.isoformat())
+    assert day["logged"] == {"done": True, "minutes": 30}
+
+
+def test_today_view_paused():
+    r = planned_runner(); res = r.update()
+    for pain in (False, False, True, True):
+        w = current_week(res)
+        res = r.submit_week(res, w, preset_logs(w, "as_planned"), (3, 3, 3), pain)
+    v = today_view(r, res)
+    assert v["status"] == "paused" and v["message"] == PAUSED_MESSAGE and v["today_sessions"] == []
+
+
+def test_week_view_saved_prefill():
+    r = planned_runner(); res = r.update()
+    w = current_week(res); s = sorted(w.runs, key=lambda x: x.date)[0]
+    res = _advance_to(r, res, s.date)
+    res = r.save_day_log(res, SessionLog(s.date, session_ref(w, s), DONE, minutes=30.0, rpe=4, km=5.0))
+    sess = week_view(r, res)["sessions"]
+    assert sess[0]["saved"] == {"done": True, "minutes": 30.0, "km": 5.0, "rpe": 4, "start_time": None,
+                                "indoor": False, "weather": None}
+    assert all(x["saved"] is None for x in sess[1:])
+
+
+def test_week_view_rpe_range_and_saved_weather():
+    r = planned_runner(); res = r.update()
+    w = current_week(res); s = sorted(w.runs, key=lambda x: x.date)[0]
+    res = _advance_to(r, res, s.date)
+    res = r.save_day_log(res, SessionLog(s.date, session_ref(w, s), DONE, minutes=30.0, rpe=4, km=5.0))
+    for x in week_view(r, res)["sessions"]:
+        assert x["rpe_range"] == list(c2config.ZONE_RPE_RANGE[x["zone"]])
+    r.logs[0]["weather"] = {"level": 2, "wbgt_mean": 27.5, "source": "open-meteo", "replayed_from": "2026-11-02"}
+    v = week_view(r, res)
+    assert v["sessions"][0]["saved"]["weather"] == {
+        "level": 2, "label": H.LEVEL_LABELS[2], "colour": H.LEVEL_COLOURS[2], "wbgt_mean": 27.5,
+        "source": "open-meteo", "replayed_from": "2026-11-02"}
+    json.dumps(v)
+
+
+def test_adjustments_days_rows():
+    r = planned_runner(); res = r.update()
+    w = current_week(res)
+    logs = preset_logs(w, "skip_one")
+    res = r.submit_week(res, w, logs, (4, 4, 4), False)
+    v = adjustments_view(res, logs)
+    d = v["days"][0]
+    assert d["record"]["week_label"] == "1" and d["week_label"] == "1"
+    statuses = [x["status"] for x in d["rows"]]
+    assert statuses.count("skipped") == 1 and set(statuses) == {"skipped", "done"}
+    for row in d["rows"]:
+        if row["status"] == "done":
+            assert row["pace_text"] == fmt_pace(row["minutes"] * 60 / row["km"])
+        else:
+            assert row["pace_text"] is None
+    assert d["extras"] == [] and d["rows"][0]["rpe_range"] == list(c2config.ZONE_RPE_RANGE[d["rows"][0]["zone"]])
+    json.dumps(v)
+
+
+def test_adjustments_days_extras_and_weather():
+    r = planned_runner(); res = r.update()
+    w = current_week(res)
+    logs = preset_logs(w, "as_planned")
+    free = next(d for d in (w.start_date + timedelta(days=i) for i in range(7))
+                if d not in {s.date for s in w.runs})
+    wx = {"level": 3, "wbgt_mean": 29.1, "source": "open-meteo", "replayed_from": None}
+    logs[0].weather = wx
+    logs.append(SessionLog(free, None, DONE, minutes=20.0, rpe=3, km=0.0))
+    res = r.submit_week(res, w, logs, (4, 4, 4), False)
+    d = adjustments_view(res, logs)["days"][0]
+    assert d["rows"][0]["weather"] == {"level": 3, "label": H.LEVEL_LABELS[3], "colour": H.LEVEL_COLOURS[3],
+                                       "wbgt_mean": 29.1, "source": "open-meteo", "replayed_from": None}
+    assert len(d["extras"]) == 1 and d["extras"][0]["title"] == "Extra run" and d["extras"][0]["ref"] is None
+    assert d["extras"][0]["pace_text"] is None
+    logs[0].weather = {"unavailable": True}
+    assert adjustments_view(res, logs)["days"][0]["rows"][0]["weather"] is None
+
+
+def test_adjustments_view_default_logs_unchanged():
+    r = planned_runner(); res = r.update()
+    w = current_week(res); res = r.submit_week(res, w, preset_logs(w, "as_planned"), (4, 4, 4), False)
+    v = adjustments_view(res)
+    assert {"records", "minutes_series", "minutes_note", "empty_note", "replaced_versions", "notes", "days"} <= set(v)
+    assert all(x["status"] == "missing" for x in v["days"][0]["rows"])
+
+
+# --- I1: "Next day" that starts a training break (R2) ---------------------------------------------
+
+from components.component3 import config as c3config  # noqa: E402
+from pacu.views import DAYS_NOTE_OLD_VERSIONS, NEXT_DAY_WARNING, NO_DAYS_NOTE  # noqa: E402
+
+
+def _closed_after_one_run():
+    """One run on the first planned day, the week closed: two more days without a run start R2."""
+    r = planned_runner(); res = r.update()
+    w = current_week(res); s = sorted(w.runs, key=lambda x: x.date)[0]
+    res = _advance_to(r, res, s.date)
+    res = r.save_day_log(res, SessionLog(s.date, session_ref(w, s), DONE, minutes=30.0, rpe=4, km=5.0))
+    return r, r.close_week(res, (4, 4, 4), False)
+
+
+def test_next_day_warning_only_when_the_next_day_replans():
+    r, res = _closed_after_one_run()
+    v = today_view(r, res)
+    assert v["next_day_warning"] is None and v["replan_note"] is None
+    res = r.next_day(res)
+    saved = json.dumps(r.to_dict())
+    v = today_view(r, res)
+    assert v["next_day_warning"] == NEXT_DAY_WARNING and f"{c3config.BREAK_DAYS} days" in NEXT_DAY_WARNING
+    assert json.dumps(r.to_dict()) == saved  # the dry run never touches the runner
+    version = res.state.plan_version
+    res = r.next_day(res)
+    assert res.state.plan_version == version + 1 and res.state.plan_reason == "R2 re-plan"
+    v = today_view(r, res)
+    assert v["replan_note"] == (f"PACU rebuilt your plan on {res.state.plan_created_on:%a %d %b} after a training "
+                                f"break ({c3config.BREAK_DAYS}+ days with no run saved).")
+    a = adjustments_view(res, logs_from_list_(r))
+    assert a["days"] == [] and a["records"] and a["days_note"] == DAYS_NOTE_OLD_VERSIONS
+
+
+def logs_from_list_(r):
+    from components.component3.serialize import logs_from_list
+    return logs_from_list(r.logs)
+
+
+def test_days_note():
+    r = planned_runner(); res = r.update()
+    assert adjustments_view(res)["days_note"] == NO_DAYS_NOTE
+    w = current_week(res); res = r.submit_week(res, w, preset_logs(w, "as_planned"), (4, 4, 4), False)
+    assert adjustments_view(res)["days_note"] is None
+
+
+def test_close_week_label_and_day_saved_note():
+    r = planned_runner(); res = r.update()
+    w = current_week(res)
+    nxt = res.plan.weeks[res.plan.weeks.index(w) + 1]
+    assert today_view(r, res)["close_label"] == f"Close week {w.label}, set week {nxt.label}"
+    assert week_view(r, res)["day_saved_note"] is None
+    s = sorted(w.runs, key=lambda x: x.date)[0]
+    res = _advance_to(r, res, s.date)
+    res = r.save_day_log(res, SessionLog(s.date, session_ref(w, s), DONE, minutes=30.0, rpe=4, km=5.0))
+    res = r.save_day_log(res, SessionLog(s.date, None, DONE, minutes=10.0, rpe=3, km=1.0))
+    note = week_view(r, res)["day_saved_note"]
+    assert note and "1 extra run" in note
+
+
+# --- I4: plain names for every Component 3 tag in a rule trace -------------------------------------
+
+def test_every_c3_tag_has_a_plain_name():
+    import re
+    from pathlib import Path
+    from pacu.labels import RULE_NAMES
+    tags = set()
+    for folder in ("components/component2", "components/component3"):
+        for f in Path(folder).glob("*.py"):
+            tags |= set(re.findall(r"[\"']C3:([A-Za-z0-9-]+)[\"']", f.read_text(encoding="utf-8")))
+    assert {"K1", "K4", "U1", "B-5", "B-27", "CATCHUP"} <= tags
+    assert tags <= set(RULE_NAMES), tags - set(RULE_NAMES)

@@ -6,7 +6,7 @@ week) is decided by Component 3's ``validate_log`` when the week is submitted, a
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, time
 from typing import Any, Optional
 
 from components.component2.models import Week
@@ -59,3 +59,39 @@ def logs_from_entries(week: Week, entries: list[dict[str, Any]], extra: Optional
         except (KeyError, TypeError, ValueError):
             raise ValueError("Extra run needs a date (YYYY-MM-DD), minutes, RPE and km") from None
     return logs
+
+
+def log_from_day_entry(week: Week, e: dict[str, Any]) -> SessionLog:
+    """One run saved on the day. ``e``: ``{"ref", "date", "done", "minutes", "km", "rpe", "start_time",
+    "indoor"}``. A ref must be one of the week's planned sessions (its date comes from the ref); ref None
+    is an extra run and needs ``date``. Raises ValueError naming the bad field."""
+    ref = e.get("ref")
+    if ref is None:
+        if not e.get("done"):
+            raise ValueError("An extra run must be done")
+        try:
+            day = date.fromisoformat(e["date"])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("Extra run needs a date (YYYY-MM-DD)") from None
+    else:
+        planned = [session_ref(week, s) for s in sorted(week.runs, key=lambda s: s.date)]
+        if ref not in planned:
+            raise ValueError(f"Unknown session ref {ref!r} for week {week.label}")
+        day = date.fromisoformat(ref.split("-", 1)[1])
+    done = e.get("done")
+    if not isinstance(done, bool):
+        raise ValueError("'done' must be true or false")
+    if not done:
+        return SessionLog(day, ref, SKIPPED)
+    start = None
+    if e.get("start_time") is not None:
+        try:
+            start = time.fromisoformat(e["start_time"])
+        except (TypeError, ValueError):
+            raise ValueError("start_time must be a time like 06:30 (HH:MM)") from None
+    try:
+        return SessionLog(day, ref, DONE, minutes=float(e.get("minutes") or 0),
+                          rpe=None if e.get("rpe") is None else int(e["rpe"]),
+                          km=float(e.get("km") or 0), start_time=start, indoor=bool(e.get("indoor")))
+    except (TypeError, ValueError):
+        raise ValueError("minutes, RPE and km must be numbers") from None
