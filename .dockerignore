@@ -1,0 +1,26 @@
+.git
+.github
+.claude
+.pytest_cache
+.vscode
+__pycache__
+*.py[cod]
+dataset/
+app_data/
+mobile/node_modules/
+mobile/.expo/
+mobile/dist/
+markdown files/
+new articles/
+Claude outputs/
+notebooks/
+reports/
+figures/
+results/
+docs/
+tests/
+personas/
+scripts/
+app/
+models/model_tuned.joblib
+~/

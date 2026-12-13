@@ -779,3 +779,39 @@ def test_close_week_twice_is_refused_by_week_start(client, tmp_path):
     before = p.read_bytes()
     again = client.post("/runners/test-runner/close-week", json=body)
     assert again.status_code == 409 and p.read_bytes() == before
+
+
+# --- web hosting hooks (env data dir, optional Basic Auth, static SPA) ----------------------------
+
+def test_data_dir_env_var(tmp_path, monkeypatch):
+    monkeypatch.setenv("PACU_DATA_DIR", str(tmp_path))
+    c = TestClient(create_app())
+    assert c.post("/runners", json={"name": "Env Runner"}).status_code == 200
+    assert (tmp_path / "env-runner.json").is_file()
+
+
+def test_web_password_basic_auth(tmp_path):
+    c = TestClient(create_app(data_dir=tmp_path, web_password="secret"))
+    assert c.get("/health").status_code == 200
+    unauth = c.get("/meta")
+    assert unauth.status_code == 401 and unauth.headers["www-authenticate"] == 'Basic realm="PACU"'
+    assert c.get("/meta", auth=("pacu", "wrong")).status_code == 401
+    assert c.get("/meta", auth=("pacu", "secret")).status_code == 200
+    assert c.get("/meta", auth=("", "secret")).status_code == 200
+
+
+def test_static_web_and_spa_fallback(tmp_path):
+    web = tmp_path / "web"
+    (web / "_expo").mkdir(parents=True)
+    (web / "index.html").write_text("<html>PACU</html>", encoding="utf-8")
+    (web / "_expo" / "app.js").write_text("console.log(1);", encoding="utf-8")
+    c = TestClient(create_app(data_dir=tmp_path / "data", web_dir=web))
+    for path in ("/", "/plan", "/session/W1-2027-01-05"):
+        r = c.get(path)
+        assert r.status_code == 200 and r.text == "<html>PACU</html>"
+        assert r.headers["cache-control"] == "no-cache"
+    js = c.get("/_expo/app.js")
+    assert js.status_code == 200 and js.text == "console.log(1);"
+    assert c.get("/_expo/missing.js").status_code == 404
+    assert c.get("/runners/nobody/unknown").status_code == 404
+    assert c.get("/health").json() == {"ok": True, "name": "PACU"}

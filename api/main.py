@@ -7,7 +7,10 @@ succeeds, so a failed request leaves it byte-identical. Run it with::
 """
 from __future__ import annotations
 
+import base64
+import hmac
 import json
+import os
 import threading
 from contextlib import contextmanager
 from datetime import date, time
@@ -18,7 +21,7 @@ from typing import Any, Iterator, Optional
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from components.component2 import generate_plan
 from components.component2.serialize import parse_duration
@@ -72,7 +75,8 @@ class Store:
     be seen as two requests in order, never as two at once."""
 
     def __init__(self, data_dir: Optional[Path]) -> None:
-        self.dir = Path(data_dir) if data_dir is not None else config.DATA_DIR
+        env_dir = os.environ.get("PACU_DATA_DIR", "").strip()
+        self.dir = Path(data_dir) if data_dir is not None else (Path(env_dir) if env_dir else config.DATA_DIR)
         self.lock = threading.RLock()
         self._provider: Any = None
 
@@ -112,11 +116,39 @@ def _closed(r: Runner, res: Any, week: Any, new: Any) -> dict[str, Any]:
             "week": week_view(r, new)}
 
 
-def create_app(data_dir: Optional[Path] = None) -> FastAPI:
+def create_app(
+    data_dir: Optional[Path] = None,
+    web_dir: Optional[Path] = None,
+    web_password: Optional[str] = None,
+) -> FastAPI:
     app = FastAPI(title="PACU API", version="1")
     app.add_middleware(CORSMiddleware, allow_origins=DEV_WEB_ORIGINS, allow_methods=["GET", "POST", "PUT"],
                        allow_headers=["Content-Type"])
     store = Store(data_dir)
+
+    password = web_password if web_password is not None else os.environ.get("PACU_WEB_PASSWORD", "")
+    if password:
+        @app.middleware("http")
+        async def require_password(request: Request, call_next: Any) -> Any:
+            if request.method == "OPTIONS" or request.url.path == "/health":
+                return await call_next(request)
+            auth = request.headers.get("authorization", "")
+            scheme, _, token = auth.partition(" ")
+            ok = False
+            if scheme.lower() == "basic" and token:
+                try:
+                    decoded = base64.b64decode(token.strip()).decode("utf-8")
+                    _, sep, supplied = decoded.partition(":")
+                    ok = bool(sep) and hmac.compare_digest(supplied, password)
+                except Exception:
+                    ok = False
+            if not ok:
+                return JSONResponse(
+                    {"detail": "Authentication required."},
+                    status_code=401,
+                    headers={"WWW-Authenticate": 'Basic realm="PACU"'},
+                )
+            return await call_next(request)
 
     @app.exception_handler(RequestValidationError)
     async def bad_request(_: Request, e: RequestValidationError) -> JSONResponse:
@@ -359,6 +391,22 @@ def create_app(data_dir: Optional[Path] = None) -> FastAPI:
         with store.lock:
             r = store.load(slug)
             return adjustments_view(_update(r), logs_from_list(r.logs))
+
+    env_web = os.environ.get("PACU_WEB_DIR", "").strip()
+    resolved_web = web_dir if web_dir is not None else (Path(env_web) if env_web else None)
+    if resolved_web is not None and (resolved_web / "index.html").is_file():
+        web_root = resolved_web.resolve()
+        index_file = web_root / "index.html"
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        def serve_web(full_path: str) -> FileResponse:
+            if full_path:
+                candidate = (web_root / full_path).resolve()
+                if candidate.is_relative_to(web_root) and candidate.is_file():
+                    return FileResponse(candidate)
+                if full_path.startswith(("runners/", "assets/", "_expo/")):
+                    raise HTTPException(404, "Not found.")
+            return FileResponse(index_file, headers={"Cache-Control": "no-cache"})
 
     return app
 

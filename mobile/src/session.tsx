@@ -2,13 +2,23 @@
 // The server URL and the runner slug persist in AsyncStorage.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { ActivityIndicator, Platform, View } from "react-native";
 
 import { ApiError, getMeta, getRunner, normalizeUrl, setBaseUrl } from "./api";
 import type { Meta, RunnerView } from "./types";
 
 /** The Windows Mobile Hotspot gateway: the laptop's address as seen from a phone joined to its hotspot. */
 export const DEFAULT_SERVER_URL = "http://192.168.137.1:8000";
+
+/** When opened from a hosted web origin (not the local Expo dev server), talk to that same origin by default. */
+function resolveDefaultServerUrl(): string {
+  if (Platform.OS === "web" && typeof window !== "undefined" && /^https?:\/\//i.test(window.location.origin)) {
+    const { hostname, port } = window.location;
+    const isExpoDevServer = (hostname === "localhost" || hostname === "127.0.0.1") && (port === "8081" || port === "8082");
+    if (!isExpoDevServer) return normalizeUrl(window.location.origin);
+  }
+  return DEFAULT_SERVER_URL;
+}
 
 const KEY_URL = "pacu.serverUrl";
 const KEY_SLUG = "pacu.slug";
@@ -60,7 +70,7 @@ async function writeStored(key: string, value: string | null): Promise<void> {
 
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
-  const [serverUrl, setServerUrlState] = useState(DEFAULT_SERVER_URL);
+  const [serverUrl, setServerUrlState] = useState(resolveDefaultServerUrl);
   const [slug, setSlugState] = useState<string | null>(null);
   const [meta, setMeta] = useState<Meta | null>(null);
   const [metaError, setMetaError] = useState<ApiError | null>(null);
@@ -74,7 +84,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       const [url, stored, mode] = await Promise.all([readStored(KEY_URL), readStored(KEY_SLUG), readStored(KEY_LOG_MODE)]);
       if (cancelled) return;
-      const start = normalizeUrl(url ?? "") || DEFAULT_SERVER_URL;
+      const start = normalizeUrl(url ?? "") || resolveDefaultServerUrl();
       setBaseUrl(start);
       setServerUrlState(start);
       setSlugState(stored || null);
@@ -87,7 +97,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setServerUrl = useCallback((url: string) => {
-    const next = normalizeUrl(url) || DEFAULT_SERVER_URL;
+    const next = normalizeUrl(url) || resolveDefaultServerUrl();
     setBaseUrl(next); // before any re-render fetches
     setServerUrlState(next);
     void writeStored(KEY_URL, next);
