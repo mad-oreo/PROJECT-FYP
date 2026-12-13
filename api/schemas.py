@@ -40,10 +40,12 @@ class RunnerIn(BaseModel):
 
 
 class ProfileIn(BaseModel):
-    """The ten profile fields plus the personal best (``pb_distance`` None = no personal best)."""
+    """The ten profile fields (weight/height or BMI) plus the personal best (``pb_distance`` None = no personal best)."""
 
     age: Annotated[int, Field(**_limits("age"))]
-    bmi: Annotated[float, Field(**_float_limits("bmi"))]
+    bmi: Optional[Annotated[float, Field(**_float_limits("bmi"))]] = None
+    weight_kg: Optional[Annotated[float, Field(**_float_limits("weight_kg"))]] = None
+    height_cm: Optional[Annotated[float, Field(**_float_limits("height_cm"))]] = None
     gender: str
     weekly_km: Annotated[float, Field(**_float_limits("weekly_km"))]
     runs_per_week: Annotated[int, Field(**_limits("runs_per_week"))]

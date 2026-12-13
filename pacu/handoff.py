@@ -44,6 +44,8 @@ class RunnerProfile:
     injury_history: str
     pb_minutes: Optional[float] = None  # personal best at pb_distance (minutes); None = no PB
     pb_distance: str = "M"  # "5K", "10K", "HM" or "M"; older saved runners have no field = marathon
+    weight_kg: Optional[float] = None  # optional: saved when entered via weight + height
+    height_cm: Optional[float] = None  # optional: saved when entered via weight + height
 
     @property
     def has_pb(self) -> bool:
@@ -91,6 +93,10 @@ def validate_profile(p: RunnerProfile) -> None:
     for name in ("age", "bmi", "weekly_km", "runs_per_week", "long_run_km", "resting_hr", "experience_months"):
         if not getattr(p, name) > 0:
             raise ValueError(f"{name} must be > 0")
+    if p.weight_kg is not None and not p.weight_kg > 0:
+        raise ValueError("weight_kg must be > 0")
+    if p.height_cm is not None and not p.height_cm > 0:
+        raise ValueError("height_cm must be > 0")
     if p.pb_distance not in PB_DISTANCE_KM:
         raise ValueError(f"personal best distance must be one of {tuple(PB_DISTANCE_KM)}")
     if p.has_pb and not p.pb_minutes > 0:
@@ -109,6 +115,28 @@ def pb_hms(minutes: float) -> tuple[int, int, int]:
     h, rem = divmod(int(round(minutes * 60)), 3600)
     m, s = divmod(rem, 60)
     return h, m, s
+
+
+def bmi_from_weight_height(weight_kg: float, height_cm: float) -> float:
+    """Compute BMI (kg/m²) rounded to 1 decimal place from weight (kg) and height (cm)."""
+    if not (math.isfinite(weight_kg) and math.isfinite(height_cm) and weight_kg > 0 and height_cm > 0):
+        raise ValueError("weight_kg and height_cm must be finite and > 0")
+    return round(weight_kg / ((height_cm / 100.0) ** 2), 1)  # DEFINITION: standard BMI kg/m²
+
+
+def resolve_bmi(bmi: Optional[float], weight_kg: Optional[float], height_cm: Optional[float]) -> float:
+    """Resolve BMI from weight/height (takes precedence) or direct BMI, checking INPUT_LIMITS['bmi']."""
+    if (weight_kg is None) != (height_cm is None):
+        raise ValueError("Provide both weight (kg) and height (cm).")
+    if weight_kg is not None and height_cm is not None:
+        computed = bmi_from_weight_height(weight_kg, height_cm)
+        lo, hi = config.INPUT_LIMITS["bmi"]
+        if not lo <= computed <= hi:
+            raise ValueError(f"Calculated BMI ({computed:g} kg/m²) must be between {lo:g} and {hi:g}.")
+        return computed
+    if bmi is not None:
+        return float(bmi)
+    raise ValueError("Provide weight and height, or BMI.")
 
 
 def out_of_range(p: RunnerProfile) -> list[str]:

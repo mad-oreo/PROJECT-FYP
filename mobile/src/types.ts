@@ -62,6 +62,8 @@ export type RunnerProfile = {
   injury_history: string;
   pb_minutes: number | null; // personal best at pb_distance; null = no personal best
   pb_distance: string; // "5K" | "10K" | "HM" | "M"
+  weight_kg: number | null;
+  height_cm: number | null;
 };
 
 export type PredictedTime = {
@@ -522,7 +524,9 @@ export type HeatBody = { city: string | null; usual_run_time?: string };
 /** POST /runners/{slug}/prediction. Numeric bounds are Meta.input_limits. pb_distance null = no personal best. */
 export type ProfileBody = {
   age: number;
-  bmi: number;
+  bmi?: number;
+  weight_kg?: number;
+  height_cm?: number;
   gender: string;
   weekly_km: number;
   runs_per_week: number;

@@ -4,10 +4,10 @@
 // own message is shown when the server answers 400.
 import { router } from "expo-router";
 import React, { useRef, useState } from "react";
-import { ScrollViewInstance, Text } from "react-native";
+import { ScrollViewInstance, Text, View } from "react-native";
 
 import { ApiError, getPrediction, postPrediction } from "@/api";
-import { useTheme } from "@/theme";
+import { fonts, makeStyles, radius, useTheme } from "@/theme";
 import { Card, Choice, ErrorNotice, Field, Loading, Notice, PrimaryButton, Row, Screen, Section, ServerDown } from "@/ui";
 import { useLoad } from "@/useLoad";
 import { useSession } from "@/session";
@@ -17,13 +17,14 @@ import { PredictionView } from "@/prediction";
 /** The "no personal best" choice. It is sent as pb_distance = null. */
 const NO_PB = "None";
 
-type NumKey = "age" | "bmi" | "weekly_km" | "runs_per_week" | "long_run_km" | "resting_hr" | "experience_months";
+type NumKey = "age" | "weight_kg" | "height_cm" | "weekly_km" | "runs_per_week" | "long_run_km" | "resting_hr" | "experience_months";
 
 // Streamlit page 1 labels and help text (the unit moved into the box). `key` is also the name of the
 // field's entry in meta.input_limits.
 const NUM_FIELDS: Record<NumKey, { label: string; unit: string; kind: "integer" | "decimal"; help?: string }> = {
   age: { label: "Age", unit: "years", kind: "integer" },
-  bmi: { label: "BMI", unit: "kg/m²", kind: "decimal", help: "Weight in kg divided by height in metres squared." },
+  weight_kg: { label: "Weight", unit: "kg", kind: "decimal" },
+  height_cm: { label: "Height", unit: "cm", kind: "decimal" },
   weekly_km: { label: "Weekly running", unit: "km", kind: "decimal" },
   runs_per_week: { label: "Runs per week", unit: "runs", kind: "integer" },
   long_run_km: { label: "Longest recent run", unit: "km", kind: "decimal" },
@@ -42,7 +43,19 @@ function parseNum(text: string): number | null {
 const strings = (xs: string[]): CodeName[] => xs.map((x) => ({ code: x, name: x }));
 
 function initialText(p: RunnerProfile | null, key: NumKey): string {
-  return p ? String(p[key]) : "";
+  const v = p?.[key];
+  return v === null || v === undefined ? "" : String(v);
+}
+
+function calcBmi(weightText: string, heightText: string, meta: Meta): number | null {
+  const w = parseNum(weightText);
+  const h = parseNum(heightText);
+  if (w === null || h === null || !Number.isFinite(w) || !Number.isFinite(h)) return null;
+  const wLim = meta.input_limits.weight_kg;
+  const hLim = meta.input_limits.height_cm;
+  if (wLim ? w < wLim[0] || w > wLim[1] : w <= 0) return null;
+  if (hLim ? h < hLim[0] || h > hLim[1] : h <= 0) return null;
+  return Math.round((w / ((h / 100) ** 2)) * 10) / 10;
 }
 
 function limitHint(meta: Meta, key: string, help?: string): string {
@@ -81,6 +94,7 @@ export default function PredictScreen() {
 // --- form ---------------------------------------------------------------------------------------
 
 function PredictForm({ slug, meta, saved, onPredicted }: { slug: string; meta: Meta; saved: Prediction; onPredicted: () => void }) {
+  const styles = useStyles();
   const { type } = useTheme();
   const { bump } = useSession();
   const p = saved.profile;
@@ -88,7 +102,8 @@ function PredictForm({ slug, meta, saved, onPredicted }: { slug: string; meta: M
 
   const [nums, setNums] = useState<Record<NumKey, string>>({
     age: initialText(p, "age"),
-    bmi: initialText(p, "bmi"),
+    weight_kg: initialText(p, "weight_kg"),
+    height_cm: initialText(p, "height_cm"),
     weekly_km: initialText(p, "weekly_km"),
     runs_per_week: initialText(p, "runs_per_week"),
     long_run_km: initialText(p, "long_run_km"),
@@ -110,6 +125,12 @@ function PredictForm({ slug, meta, saved, onPredicted }: { slug: string; meta: M
   const pbOptions: CodeName[] = [{ code: NO_PB, name: NO_PB }, ...meta.pb_distances.map((c) => ({ code: c, name: distName(c) }))];
   const hasPb = pbDist !== NO_PB;
 
+  const liveBmi = calcBmi(nums.weight_kg, nums.height_cm, meta);
+  const bmiHint =
+    liveBmi === null && p && (p.weight_kg === null || p.height_cm === null)
+      ? limitHint(meta, "bmi", `Saved BMI: ${p.bmi.toFixed(1)} kg/m². Enter weight and height to recalculate.`)
+      : limitHint(meta, "bmi", "Calculated automatically from weight and height.");
+
   // Only "is this a number" is checked here; ranges are the server's call.
   const bad = (text: string) => {
     const v = parseNum(text);
@@ -126,7 +147,8 @@ function PredictForm({ slug, meta, saved, onPredicted }: { slug: string; meta: M
     const num = (k: NumKey) => Number(parseNum(nums[k]));
     const req: ProfileBody = {
       age: num("age"),
-      bmi: num("bmi"),
+      weight_kg: num("weight_kg"),
+      height_cm: num("height_cm"),
       gender,
       weekly_km: num("weekly_km"),
       runs_per_week: num("runs_per_week"),
@@ -189,10 +211,24 @@ function PredictForm({ slug, meta, saved, onPredicted }: { slug: string; meta: M
       ) : null}
 
       <Card title="About you">
+        {num("age")}
         <Row>
-          {num("age")}
-          {num("bmi")}
+          {num("weight_kg")}
+          {num("height_cm")}
         </Row>
+        <View
+          style={styles.bmiBox}
+          accessible
+          accessibilityLabel={`BMI auto-calculated: ${liveBmi !== null ? `${liveBmi.toFixed(1)} kg per square metre` : "enter weight and height"}. ${bmiHint}`}
+        >
+          <View style={styles.bmiTop}>
+            <Text style={type.label}>BMI (auto-calculated)</Text>
+            <Text style={liveBmi !== null ? styles.bmiValue : styles.bmiPlaceholder}>
+              {liveBmi !== null ? `${liveBmi.toFixed(1)} kg/m²` : "Enter weight & height"}
+            </Text>
+          </View>
+          <Text style={type.small}>{bmiHint}</Text>
+        </View>
         <Choice label="Sex" options={strings(meta.genders)} value={gender} onChange={setGender} />
       </Card>
 
@@ -231,3 +267,23 @@ function PredictForm({ slug, meta, saved, onPredicted }: { slug: string; meta: M
     </>
   );
 }
+
+const useStyles = makeStyles(({ palette }) => ({
+  bmiBox: {
+    backgroundColor: palette.tintSoft,
+    borderColor: palette.tintBorder,
+    borderWidth: 1.5,
+    borderRadius: radius.control,
+    padding: 12,
+    gap: 4,
+  },
+  bmiTop: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  bmiValue: { fontFamily: fonts.heading, fontSize: 16, color: palette.strong },
+  bmiPlaceholder: { fontFamily: fonts.bodySemi, fontSize: 13.5, color: palette.muted },
+}));

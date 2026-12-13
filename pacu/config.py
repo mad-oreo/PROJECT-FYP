@@ -57,6 +57,8 @@ RECOVERY_SCALE = "1 = very poor, 5 = very good"  # DEFINITION: Component 2 scale
 INPUT_LIMITS = {
     "age": (10, 99),
     "bmi": (12.0, 45.0),
+    "weight_kg": (25.0, 250.0),
+    "height_cm": (100.0, 250.0),
     "weekly_km": (0.0, 250.0),
     "runs_per_week": (1, 14),
     "long_run_km": (0.0, 60.0),

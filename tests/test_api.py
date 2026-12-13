@@ -54,6 +54,8 @@ def test_health_and_meta(client):
     assert client.get("/health").json() == {"ok": True, "name": "PACU"}
     m = client.get("/meta").json()
     assert m["genders"] and [d["code"] for d in m["distances"]] == ["5K", "10K", "HM", "M"]
+    assert m["input_limits"]["weight_kg"] == [25.0, 250.0]
+    assert m["input_limits"]["height_cm"] == [100.0, 250.0]
 
 
 def test_cors_only_for_the_local_web_build(client):
@@ -303,6 +305,44 @@ def test_bad_prediction_input_is_400_and_saves_nothing(client, tmp_path):
     assert (tmp_path / "aina.json").read_bytes() == before
 
 
+def test_prediction_from_weight_and_height(client, tmp_path):
+    client.post("/runners", json={"name": "Aina"})
+    base = {k: v for k, v in PROFILE_IN.items() if k != "bmi"}
+    resp = client.post("/runners/aina/prediction", json={**base, "weight_kg": 70.0, "height_cm": 175.0})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["available"] is True
+    assert body["profile"]["bmi"] == 22.9
+    assert body["profile"]["weight_kg"] == 70.0
+    assert body["profile"]["height_cm"] == 175.0
+    saved = Runner.load(tmp_path / "aina.json")
+    assert saved.profile["bmi"] == 22.9 and saved.profile["weight_kg"] == 70.0 and saved.profile["height_cm"] == 175.0
+    got = client.get("/runners/aina/prediction").json()
+    assert got["profile"]["bmi"] == 22.9 and got["profile"]["weight_kg"] == 70.0
+    # weight + height takes precedence over a simultaneous bmi value
+    override = client.post("/runners/aina/prediction", json={**PROFILE_IN, "weight_kg": 60.0, "height_cm": 160.0})
+    assert override.status_code == 200 and override.json()["profile"]["bmi"] == 23.4
+
+
+def test_bad_weight_height_prediction_is_400_and_saves_nothing(client, tmp_path):
+    client.post("/runners", json={"name": "Aina"})
+    before = (tmp_path / "aina.json").read_bytes()
+    base = {k: v for k, v in PROFILE_IN.items() if k != "bmi"}
+    bad = [
+        base,                                            # neither bmi nor weight/height
+        {**base, "weight_kg": 70.0},                     # height missing
+        {**base, "height_cm": 175.0},                    # weight missing
+        {**base, "weight_kg": 70.0, "height_cm": 1.75},  # metres instead of cm (< 100)
+        {**base, "weight_kg": 25.0, "height_cm": 250.0}, # calculated BMI 4.0 < 12.0
+        {**base, "weight_kg": 250.0, "height_cm": 100.0},# calculated BMI 250.0 > 45.0
+    ]
+    for b in bad:
+        resp = client.post("/runners/aina/prediction", json=b)
+        assert resp.status_code == 400, b
+        assert isinstance(resp.json()["detail"], str)
+    assert (tmp_path / "aina.json").read_bytes() == before
+
+
 # --- plan build -------------------------------------------------------------------------------
 
 def test_bad_pace_is_400(client):
@@ -385,7 +425,7 @@ def test_non_finite_numbers_in_prediction_and_plan_are_400(client, tmp_path, lit
     client.post("/runners", json={"name": "Aina"})
     client.post("/runners/aina/prediction", json=PROFILE_IN)
     before = (tmp_path / "aina.json").read_bytes()
-    for field in ("bmi", "weekly_km", "long_run_km"):
+    for field in ("bmi", "weight_kg", "height_cm", "weekly_km", "long_run_km"):
         body = json.dumps({**PROFILE_IN, field: "@@"}).replace('"@@"', literal)
         assert _raw_post(client, "/runners/aina/prediction", body).status_code == 400, field
     body = json.dumps({**PLAN_IN, "current_weekly_km": "@@"}).replace('"@@"', literal)

@@ -26,7 +26,7 @@ from components.heat.models import WeatherUnavailable
 from pacu import config, heat
 from pacu.entries import log_from_day_entry, logs_from_entries
 from pacu.handoff import (RunnerProfile, build_plan_inputs, load_model, pb_minutes_from_hms,
-                          predict_marathon_min, predicted_times_s)
+                          predict_marathon_min, predicted_times_s, resolve_bmi)
 from pacu.runner import Runner, current_week, is_paused, list_runners
 from pacu.runner import slug as to_slug
 from components.component3.serialize import logs_from_list
@@ -179,13 +179,15 @@ def create_app(data_dir: Optional[Path] = None) -> FastAPI:
         with store.lock:
             r = store.load(slug)
             with engine_errors():
+                bmi = resolve_bmi(body.bmi, body.weight_kg, body.height_cm)
                 pb = None if body.pb_distance is None else pb_minutes_from_hms(body.pb_h, body.pb_m, body.pb_s)
                 profile = RunnerProfile(
-                    age=body.age, bmi=body.bmi, gender=body.gender, weekly_km=body.weekly_km,
+                    age=body.age, bmi=bmi, gender=body.gender, weekly_km=body.weekly_km,
                     runs_per_week=body.runs_per_week, long_run_km=body.long_run_km, resting_hr=body.resting_hr,
                     experience_months=body.experience_months, course=body.course,
                     injury_history=body.injury_history, pb_minutes=pb,
-                    pb_distance="M" if body.pb_distance is None else body.pb_distance)
+                    pb_distance="M" if body.pb_distance is None else body.pb_distance,
+                    weight_kg=body.weight_kg, height_cm=body.height_cm)
                 try:
                     marathon_min = predict_marathon_min(get_model(), profile)
                 except IndexError as e:  # as the Streamlit page catches it
