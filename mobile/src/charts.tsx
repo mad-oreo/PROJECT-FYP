@@ -1,7 +1,8 @@
 // Plain-View charts for Today, Plan and Adapt (no chart library). Display only: bar heights are
 // scaled to the largest value on screen; every number and sentence comes from the server.
 import React from "react";
-import { Pressable, Text, View } from "react-native";
+import { useEntrance } from "./motion";
+import { Animated, Pressable, Text, View } from "react-native";
 
 import { makeStyles, useTheme } from "./theme";
 import type { MinutesPoint, PaceRow } from "./types";
@@ -31,27 +32,28 @@ type KmChartProps = {
 export function KmChart({ weeks, ran, currentIndex, eased, phases, labels, onSelect }: KmChartProps) {
   const styles = useStyles();
   const { palette, type } = useTheme();
+  const grow = useEntrance(540);
   const max = Math.max(1, ...weeks, ...ran.map((v) => v ?? 0));
   const name = (i: number) => labels?.[i] ?? String(i + 1);
   const label = `Planned km per week: ${weeks.map((k, i) => `week ${name(i)} ${k}${ran[i] != null ? `, ran ${ran[i]}` : ""}${eased?.[i] ? ", eased" : ""}`).join("; ")}.`;
   return (
-    <View accessible accessibilityLabel={label} style={styles.kmRow}>
+    <View accessible={!onSelect} accessibilityLabel={onSelect ? undefined : label} style={styles.kmRow}>
       {weeks.map((km, i) => {
         const current = i === currentIndex;
         const r = ran[i];
         const bar = (
           <View style={styles.kmCol}>
             <View style={styles.dotSlot}>{eased?.[i] ? <View style={[styles.dot, { backgroundColor: palette.amber }]} /> : null}</View>
-            <View style={styles.kmTrack}>
+            <Animated.View style={[styles.kmTrack, { transformOrigin: "center bottom", transform: [{ scaleY: grow }] }]}>
               <View style={[styles.kmBar, { height: Math.max(2, (km / max) * CHART_H), backgroundColor: current ? palette.red : palette.periwinkle }]} />
               <View style={[styles.kmBar, styles.kmRanBar, r != null && r > 0 ? { height: Math.max(2, (r / max) * CHART_H) } : styles.kmNone]} />
-            </View>
+            </Animated.View>
             <Text style={[type.small, styles.axis]} numberOfLines={1}>{name(i)}</Text>
             {phases ? <Text style={[type.small, styles.axis]} numberOfLines={1}>{phases[i] ?? ""}</Text> : null}
           </View>
         );
         return onSelect ? (
-          <Pressable key={i} accessibilityRole="button" accessibilityLabel={`Week ${name(i)}, ${km} km planned`} onPress={() => onSelect(i)} style={styles.kmCell}>
+          <Pressable key={i} accessibilityRole="button" accessibilityState={{ selected: current }} accessibilityLabel={`Week ${name(i)}, ${km} km planned${r != null ? ", ran " + r + " km" : ""}`} onPress={() => onSelect(i)} style={styles.kmCell}>
             {bar}
           </Pressable>
         ) : (
@@ -68,6 +70,7 @@ export function KmChart({ weeks, ran, currentIndex, eased, phases, labels, onSel
 export function MinutesChart({ series }: { series: MinutesPoint[] }) {
   const styles = useStyles();
   const { palette, type } = useTheme();
+  const grow = useEntrance(540);
   if (series.length === 0) return null;
   const max = Math.max(1, ...series.map((p) => Math.max(p.planned, p.ran)));
   const label = `Minutes planned and ran per week: ${series.map((p, i) => `week ${i + 1} planned ${Math.round(p.planned)}, ran ${Math.round(p.ran)}`).join("; ")}.`;
@@ -76,10 +79,10 @@ export function MinutesChart({ series }: { series: MinutesPoint[] }) {
       <View style={styles.kmRow}>
         {series.map((p, i) => (
           <View key={p.week_start} style={styles.kmCell}>
-            <View style={styles.pairTrack}>
+            <Animated.View style={[styles.pairTrack, { transformOrigin: "center bottom", transform: [{ scaleY: grow }] }]}>
               <View style={[styles.pairBar, { height: Math.max(2, (p.planned / max) * CHART_H), backgroundColor: palette.periwinkle }]} />
               <View style={[styles.pairBar, { height: Math.max(2, (p.ran / max) * CHART_H), backgroundColor: palette.strong }]} />
-            </View>
+            </Animated.View>
             <Text style={[type.small, styles.axis]}>{i + 1}</Text>
           </View>
         ))}

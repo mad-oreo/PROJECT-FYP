@@ -2,6 +2,7 @@ import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 
+import { MotionProvider } from "@/motion";
 import { SessionProvider } from "@/session";
 import { fontFiles, fonts, ThemeProvider, useTheme } from "@/theme";
 
@@ -39,7 +40,9 @@ export default function RootLayout() {
   return (
     <SessionProvider>
       <ThemeProvider>
-        <Shell />
+        <MotionProvider>
+          <Shell />
+        </MotionProvider>
       </ThemeProvider>
     </SessionProvider>
   );

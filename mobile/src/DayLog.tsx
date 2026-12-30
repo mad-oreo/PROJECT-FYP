@@ -7,6 +7,7 @@ import { Pressable, Text, View } from "react-native";
 import { ApiError, closeWeek, getWeek, postDay } from "@/api";
 import { fmtDate, fmtDayParts, fmtKm, fmtMin } from "@/format";
 import { HeatChip } from "@/heat";
+import { RunSaved } from "@/motion";
 import { RecordCard, recordKey } from "@/RecordCard";
 import { useSession } from "@/session";
 import { fonts, makeStyles, useTheme } from "@/theme";
@@ -92,7 +93,7 @@ function WeatherLine({ weather }: { weather: LogWeather }) {
 
 // --- one planned run ----------------------------------------------------------------------------
 
-type RunFormProps = { slug: string; session: WeekSession; dow: string; onSaved: (ref: string) => void };
+type RunFormProps = { slug: string; session: WeekSession; dow: string; onSaved: (ref: string, ran: boolean) => void };
 
 /** Keyed by session and saved log by the parent, so it starts fresh for every day. */
 function RunForm({ slug, session, dow, onSaved }: RunFormProps) {
@@ -119,7 +120,7 @@ function RunForm({ slug, session, dow, onSaved }: RunFormProps) {
       : { ref: session.ref, date: null, done: false, minutes: null, km: null, rpe: null, start_time: null, indoor: false };
     try {
       await postDay(slug, body);
-      onSaved(session.ref);
+      onSaved(session.ref, ran);
     } catch (e) {
       setError(asError(e));
     }
@@ -237,6 +238,7 @@ export function DayLog({ today }: { today: TodayView }) {
   const { data: week, error, loading, reload } = useLoad(getWeek);
   const [picked, setPicked] = useState<string | null>(null);
   const [justSaved, setJustSaved] = useState<string | null>(null); // ref of the run saved a moment ago
+  const [completed, setCompleted] = useState(false);
   const [extraOpen, setExtraOpen] = useState(false);
   const [extraSaved, setExtraSaved] = useState(false);
   const [closed, setClosed] = useState<RecordView[]>([]); // the record of the week just closed here
@@ -258,7 +260,8 @@ export function DayLog({ today }: { today: TodayView }) {
     setExtraSaved(false);
     setClosed([]);
   };
-  const saved = (ref: string) => {
+  const saved = (ref: string, ran: boolean) => {
+    setCompleted(ran);
     setJustSaved(ref);
     setExtraSaved(false);
     setClosed([]);
@@ -305,14 +308,14 @@ export function DayLog({ today }: { today: TodayView }) {
             <Text style={type.small}>{`${fmtDate(session.date)} · planned ${fmtMin(session.planned_min)} · ${fmtKm(session.planned_km)}`}</Text>
           </Card>
           <RunForm key={`${session.ref}|${JSON.stringify(session.saved)}`} slug={slug} session={session} dow={cell.dow} onSaved={saved} />
-          {justSaved === session.ref ? <Notice kind="success">Saved.</Notice> : null}
+          {justSaved === session.ref ? (completed ? <RunSaved /> : <Notice kind="success">Saved as skipped.</Notice>) : null}
           {session.saved?.weather ? <WeatherLine weather={session.saved.weather} /> : null}
         </>
       ) : (
         <Notice>No run planned on or before today yet. You can still add an extra run below.</Notice>
       )}
 
-      {extraSaved ? <Notice kind="success">Saved.</Notice> : null}
+      {extraSaved ? <RunSaved /> : null}
       {extraOpen ? (
         <ExtraForm
           slug={slug}

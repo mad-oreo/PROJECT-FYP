@@ -72,6 +72,7 @@ def test_predict_then_plan_flow(client):
     assert client.post("/runners", json={"name": "Aina"}).status_code == 200
     p = client.post("/runners/aina/prediction", json=PROFILE_IN).json()
     assert p["available"] and len(p["times"]) == 4
+    assert p["target_distance"] is None
     assert client.get("/runners/aina/prediction").json()["marathon_min"] == p["marathon_min"]
     s = client.get("/runners/aina/setup").json()
     body = {**PLAN_IN, "easy_pace": s["easy_pace_hint"], "start_date": "2027-01-04", "race_date": "2027-04-25"}
@@ -80,9 +81,21 @@ def test_predict_then_plan_flow(client):
     assert set(built) == {"built", "status", "weeks", "capacity", "c_rule", "warnings", "advisories", "suggestions"}
     assert client.get("/runners/aina/week").json()["status"] == "active"
     plan = client.get("/runners/aina/plan").json()
+    assert client.get("/runners/aina/prediction").json()["target_distance"] == PLAN_IN["target_distance"]
     assert plan["facts"]["weeks"] == built["weeks"] and plan["facts"]["plan_version"] == 1
     assert client.get("/runners/aina").json()["has_plan"] is True
     assert [x["slug"] for x in client.get("/runners").json()] == ["aina"]
+
+
+def test_bib_follows_a_non_marathon_plan(client):
+    name = "/runners/aina"
+    assert client.post("/runners", json={"name": "Aina"}).status_code == 200
+    original = client.post(f"{name}/prediction", json=PROFILE_IN).json()
+    plan = client.post(f"{name}/plan", json={**PLAN_IN, "target_distance": "HM"})
+    assert plan.json()["built"]
+    result = client.get(f"{name}/prediction").json()
+    assert result["target_distance"] == "HM"
+    assert result["times"] == original["times"]
 
 
 def test_list_and_create_runner(client):

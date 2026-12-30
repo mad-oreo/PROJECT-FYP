@@ -1,5 +1,5 @@
 // Predict tab: the saved race-time prediction (GET /prediction), shown at any time after onboarding.
-// Read only; the profile form lives in onboarding Predict, which "Redo prediction" opens.
+// The optional personal goal is a device preference. Redo prediction still opens onboarding.
 import { router } from "expo-router";
 import React from "react";
 import { Text } from "react-native";
@@ -13,7 +13,7 @@ import { useLoad } from "@/useLoad";
 
 export default function PredictTab() {
   const { type } = useTheme();
-  const { slug } = useSession();
+  const { slug, serverUrl } = useSession();
   const { data, error, loading, reload } = useLoad(getPrediction);
   const redo = () => router.push("/onboarding/predict");
 
@@ -34,17 +34,17 @@ export default function PredictTab() {
   } else {
     body = (
       <>
-        <PredictionView result={data} />
+        <PredictionView key={JSON.stringify([serverUrl, slug, data.target_distance])} result={data} editable />
         <PrimaryButton title="Redo prediction" secondary onPress={redo} />
         <Text style={type.small}>
-          The prediction comes from your profile, not from the runs you log, so it changes only when you predict again. Your plan's
+          The prediction comes from your profile, not from the runs you log, so it changes only when you predict again. Your plan’s
           paces, and the time on Today, change only when you rebuild the plan.
         </Text>
       </>
     );
   }
   return (
-    <Screen eyebrow="Component 1 · Predict" title="Your predicted race times" onRefresh={slug ? reload : undefined} refreshing={loading && !!data}>
+    <Screen eyebrow="Predict" title="Race times" onRefresh={slug ? reload : undefined} refreshing={loading && !!data}>
       {body}
     </Screen>
   );

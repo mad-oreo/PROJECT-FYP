@@ -10,7 +10,6 @@ import {
   ScrollView,
   ScrollViewInstance,
   StyleProp,
-  StyleSheet,
   Switch,
   Text,
   TextInput,
@@ -73,11 +72,12 @@ export function Screen({ children, title, eyebrow, onRefresh, refreshing = false
 
 function AppBar() {
   const styles = useStyles();
+  const { palette } = useTheme();
   return (
     <View style={styles.appBar}>
       <View style={styles.brand}>
         <View style={styles.logo}>
-          <View style={styles.logoRing} />
+          {[palette.periwinkle, palette.ink, palette.red].map((color) => <View key={color} style={[styles.slash, { backgroundColor: color }]} />)}
         </View>
         <Text style={styles.brandText}>PACU</Text>
       </View>
@@ -582,12 +582,12 @@ const useStyles = makeStyles(({ palette, shadow, outline }) => ({
   pressed: { opacity: 0.9, transform: [{ translateX: 2 }, { translateY: 2 }] },
 
   screen: { flex: 1, backgroundColor: palette.bg },
-  screenContent: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 40, gap: 14 },
+  screenContent: { width: "100%", maxWidth: 680, alignSelf: "center", paddingHorizontal: 18, paddingTop: 16, paddingBottom: 40, gap: 14 },
   appBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   brand: { flexDirection: "row", alignItems: "center", gap: 9 },
-  logo: { width: 30, height: 30, borderRadius: 9, backgroundColor: palette.heroBg, alignItems: "center", justifyContent: "center" },
-  logoRing: { width: 12, height: 12, borderRadius: 6, borderWidth: 2.5, borderColor: palette.red },
-  brandText: { fontFamily: fonts.heading, fontSize: 15, letterSpacing: 0.6, color: palette.ink },
+  logo: { flexDirection: "row", gap: 3, marginLeft: 5, transform: [{ skewX: "-24deg" }] },
+  slash: { height: 20, width: 6 },
+  brandText: { fontFamily: fonts.display, fontSize: 24, letterSpacing: -1.3, color: palette.ink, transform: [{ skewX: "-10deg" }] },
   iconButton: { width: 40, height: 40, borderRadius: 12, backgroundColor: palette.tint, alignItems: "center", justifyContent: "center", ...outline },
   iconGlyph: { fontSize: 19, color: palette.ink },
   heading: { gap: 6, marginTop: 6 },

@@ -75,6 +75,7 @@ export type PredictedTime = {
 
 /** GET and POST /runners/{slug}/prediction. `available: false` means no prediction yet (empty fields). */
 export type Prediction = {
+  target_distance?: string | null; // selected race from the saved plan
   available: boolean;
   profile: RunnerProfile | null;
   marathon_min: number | null;

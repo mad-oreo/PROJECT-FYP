@@ -9,7 +9,7 @@ import { capitalize, fmtDate, fmtKm, fmtMin, fmtRange } from "@/format";
 import { useSession } from "@/session";
 import { fonts, makeStyles, useTheme } from "@/theme";
 import type { Msg, PlanSession, PlanView, PlanWeek } from "@/types";
-import { Card, ErrorNotice, Loading, Notice, Pill, Screen, Section, SessionCard, StepFirst } from "@/ui";
+import { Card, ErrorNotice, Loading, Notice, Pill, Screen, Section, SessionCard, StepFirst, ZonePill } from "@/ui";
 import { useLoad } from "@/useLoad";
 
 // --- page ---------------------------------------------------------------------------------------
@@ -65,7 +65,7 @@ function Notes({ items, kind }: { items: Msg[]; kind: "warning" | "info" }) {
 
 function PlanBody({ plan }: { plan: PlanView }) {
   const styles = useStyles();
-  const { palette, type, zoneColors } = useTheme();
+  const { palette, type } = useTheme();
   const f = plan.facts;
   const weeks = plan.weeks;
   const currentIndex = weeks.findIndex((w) => w.is_current);
@@ -87,7 +87,7 @@ function PlanBody({ plan }: { plan: PlanView }) {
     <>
       <Text style={type.small}>{`${f.race_name} on ${fmtDate(f.race_date)} ${f.race_date.slice(0, 4)} · ${f.weeks} weeks${f.status === "PAUSED" ? " · paused" : ""}`}</Text>
 
-      <Card title="Weekly km" aside="tap a bar">
+      <Card title="Weekly km" aside="Tap a bar">
         <KmChart
           weeks={weeks.map((w) => w.km)}
           ran={weeks.map((w) => ran.get(w.start_date) ?? null)}
@@ -97,6 +97,7 @@ function PlanBody({ plan }: { plan: PlanView }) {
           labels={weeks.map((w) => w.label)}
           onSelect={(i) => setPickedDate(weeks[i].start_date)}
         />
+        {week && <Text style={type.label} accessibilityLiveRegion="polite">{`Week ${week.label} · ${fmtKm(week.km)} · ${fmtRange(week.start_date, week.end_date)}`}</Text>}
         <View style={styles.legend}>
           <LegendItem color={palette.periwinkle} text="Planned" />
           <LegendItem color={palette.strong} text="Ran" />
@@ -104,6 +105,19 @@ function PlanBody({ plan }: { plan: PlanView }) {
           <LegendItem color={palette.amber} text="Changed by PACU" round />
         </View>
         <Text style={type.small}>Phase under each bar: Ba base, Bu build, Pe peak, Ta taper.</Text>
+      </Card>
+
+      <Card title="Pace zones" aside="per km" style={styles.paces}>
+        {plan.paces.map((p) => {
+          const zone = p.label.match(/^Z[1-5]\b/)?.[0];
+          return (
+            <View key={p.label} style={styles.paceRow}>
+              {zone ? <ZonePill zone={zone} /> : <Pill text="Race" tone="teal" />}
+              <Text style={[type.bodySoft, styles.flex]}>{zone ? capitalize(p.label.slice(3)) : "Race pace"}</Text>
+              <Text style={styles.paceValue}>{p.pace}</Text>
+            </View>
+          );
+        })}
       </Card>
 
       {week ? (
@@ -125,18 +139,6 @@ function PlanBody({ plan }: { plan: PlanView }) {
       <Notes items={plan.warnings} kind="warning" />
       <Notes items={plan.advisories} kind="warning" />
 
-      <Card title="Paces">
-        {plan.paces.map((p) => {
-          const z = zoneColors(p.label);
-          return (
-            <View key={p.label} style={styles.paceRow}>
-              <View style={[styles.paceBar, { backgroundColor: z.bar }]} />
-              <Text style={[type.bodySoft, styles.flex]}>{p.label}</Text>
-              <Text style={styles.paceValue}>{p.pace}</Text>
-            </View>
-          );
-        })}
-      </Card>
     </>
   );
 }
@@ -181,7 +183,7 @@ const useStyles = makeStyles(({ palette }) => ({
   weekKm: { fontFamily: fonts.display, fontSize: 18, color: palette.ink },
   link: { fontFamily: fonts.heading, fontSize: 14, color: palette.strong },
   linkHit: { minHeight: 32, justifyContent: "center" },
+  paces: { gap: 6 },
   paceRow: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 32 },
-  paceBar: { width: 7, alignSelf: "stretch", borderRadius: 3 },
   paceValue: { fontFamily: fonts.heading, fontSize: 14, color: palette.ink },
 }));

@@ -104,6 +104,7 @@ def prediction_view(r: Runner) -> dict[str, Any]:
         "profile": p.to_dict(),
         "marathon_min": r.marathon_min,
         "times": rows,
+        "target_distance": r.plan_inputs.get("target_distance") if r.plan_inputs else None,
         "typical_error_min": error,
         "error_note": error_note,
         "conversion_note": conversion_note,

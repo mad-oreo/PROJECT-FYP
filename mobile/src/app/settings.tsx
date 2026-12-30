@@ -5,6 +5,7 @@ import { Pressable, Text, View } from "react-native";
 
 import { ApiError, createRunner, getToday, health, listRunners, nextDay, normalizeUrl, putHeat } from "@/api";
 import { fmtDate } from "@/format";
+import { useMotion } from "@/motion";
 import { HeatForm } from "@/HeatForm";
 import { LogMode, useLogMode, useSession } from "@/session";
 import { useLoad } from "@/useLoad";
@@ -26,6 +27,7 @@ type Probe = { ok: true; text: string } | { ok: false; text: string };
 
 export default function Settings() {
   const styles = useStyles();
+  const { reduced, setReduced, system } = useMotion();
   const { mode, setMode, type } = useTheme();
   const { serverUrl, setServerUrl, slug, setSlug, bump, reloadMeta, runner } = useSession();
   const [logMode, setLogMode] = useLogMode();
@@ -140,7 +142,7 @@ export default function Settings() {
       {runner?.today ? (
         <Card title="Demo clock">
           <Text style={type.body}>{`Today in the app: ${fmtDate(runner.today)}`}</Text>
-          <Text style={type.small}>The app's "today", for the demo.</Text>
+          <Text style={type.small}>This date controls which runs you can log in the demo.</Text>
           <PrimaryButton title="Next day" secondary onPress={askNextDay} />
           {confirmNext && nextDayWarning ? (
             <>
@@ -154,6 +156,9 @@ export default function Settings() {
 
       <Card title="Appearance">
         <Choice options={MODES} value={mode} onChange={(c) => setMode(c as ThemeMode)} />
+        {system ? <Text style={type.small}>Reduce Motion is on in your device settings.</Text> : (
+          <ToggleRow label="Reduce motion" value={reduced} onValueChange={setReduced} />
+        )}
       </Card>
 
       {/* The timing-sheet layout (/v2), kept side by side for comparison. Same runner and server. */}

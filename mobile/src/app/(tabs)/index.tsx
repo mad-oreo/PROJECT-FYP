@@ -1,7 +1,8 @@
 // Today: today's run, the week so far, paces, the next runs and the race. The server decides everything
 // (today's run, heat level, adjusted paces); this screen only lays it out. The heat row is the only part
 // that needs weather, so a weather failure shows a notice there and nothing else changes.
-import { Redirect, router } from "expo-router";
+import { Image } from "expo-image";
+import { useIsFocused, Redirect, router } from "expo-router";
 import React, { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -9,8 +10,9 @@ import { ApiError, getHeat, getToday, resume } from "@/api";
 import { PaceTiles, StepBar } from "@/charts";
 import { fmtDate, fmtKm, fmtMin, fmtRange } from "@/format";
 import { HeatChip } from "@/heat";
+import { useMotion, WeekProgress } from "@/motion";
 import { useSession } from "@/session";
-import { makeStyles, useTheme } from "@/theme";
+import { fonts, makeStyles, useTheme } from "@/theme";
 import type { DayCell, HeatSession, HeatView, SessionDetail, TodayView } from "@/types";
 import { Card, ErrorNotice, Loading, Notice, PrimaryButton, Screen, SessionCard, Section, StripeCard, ZonePill } from "@/ui";
 import { useLoad } from "@/useLoad";
@@ -69,8 +71,9 @@ export default function TodayTab() {
 }
 
 function Screen0({ children, onRefresh, refreshing }: { children: React.ReactNode; onRefresh?: () => void; refreshing?: boolean }) {
+  const { runner } = useSession();
   return (
-    <Screen eyebrow="Today" title="Today" onRefresh={onRefresh} refreshing={refreshing}>
+    <Screen title={runner ? "Hi, " + runner.name + "!" : "Today"} onRefresh={onRefresh} refreshing={refreshing}>
       {children}
     </Screen>
   );
@@ -116,7 +119,6 @@ function TodayBody({ view, heat, heatFailed, heatLoading, onResume, resumeError 
             <TodayRun
               key={s.ref}
               s={s}
-              today={view.today}
               heat={heatFor(s.ref)}
               heatOn={!!heat?.on || heatFailed || heatLoading}
               heatFailed={heatFailed}
@@ -139,6 +141,7 @@ function TodayBody({ view, heat, heatFailed, heatLoading, onResume, resumeError 
               {Math.round(view.week.logged_min)}
               <Text style={type.unit}>{` / ${Math.round(view.week.planned_min)} min`}</Text>
             </Text>
+            <WeekProgress logged={view.week.logged_min} planned={view.week.planned_min} />
             <View style={styles.days}>
               {view.days.map((d) => (
                 <DayBox key={d.date} d={d} />
@@ -180,24 +183,41 @@ function TodayBody({ view, heat, heatFailed, heatLoading, onResume, resumeError 
   );
 }
 
-function TodayRun({ s, today, heat, heatOn, heatFailed, heatLoading, attribution }: { s: SessionDetail; today: string; heat?: HeatSession; heatOn: boolean; heatFailed: boolean; heatLoading: boolean; attribution: string | null }) {
+function TodayRun({ s, heat, heatOn, heatFailed, heatLoading, attribution }: { s: SessionDetail; heat?: HeatSession; heatOn: boolean; heatFailed: boolean; heatLoading: boolean; attribution: string | null }) {
   const { type, palette } = useTheme();
   const styles = useStyles();
   const open = () => router.push({ pathname: "/session/[ref]", params: { ref: s.ref } });
+  const { reduced } = useMotion();
+  const focused = useIsFocused();
+  const headline = /^(easy|long|tempo|recovery)\b/i.exec(s.title)?.[1];
   const hasHeat = !!heat && !!heat.level_label && !!heat.colour;
   return (
     <StripeCard>
-      <View style={styles.head}>
-        <Text style={[type.sectionLabel, styles.flex]}>{`Today, ${fmtDate(today)}`}</Text>
-        <ZonePill zone={s.zone} />
+      <View style={styles.scene}>
+        <Image
+          accessible={false}
+          source={reduced || !focused ? require("@/assets/images/stride-still.webp") : require("@/assets/images/stride.webp")}
+          style={{ width: "100%", aspectRatio: 370 / 197 }}
+          contentFit="cover"
+        />
+        <View style={styles.sceneText}>
+          <ZonePill zone={s.zone} />
+          <Text style={[type.pageTitle, styles.sceneTitle]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.1}>
+            {headline ? headline + " run" : "Today’s run"}
+          </Text>
+        </View>
       </View>
-      <Text style={type.cardTitle}>{s.title}</Text>
-      {s.main_pace ? <Text style={[type.pageTitle, styles.bigPace]}>{s.main_pace}</Text> : null}
+      <View style={styles.head}>
+        {[[fmtKm(s.km), "Distance"], [fmtMin(s.minutes), "Duration"], [s.main_pace, "Main pace"]].map(([value, label]) =>
+          value ? <View key={label} style={styles.stat}>
+            <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+            <Text style={type.small}>{label}</Text>
+          </View> : null
+        )}
+      </View>
+      <Text style={type.label}>{s.title}</Text>
       <StepBar segments={s.segments} />
-      <Text style={type.small}>
-        {`${fmtMin(s.minutes)} total · ${fmtKm(s.km)}`}
-        {s.rpe_range ? ` · feel: RPE ${s.rpe_range[0]}-${s.rpe_range[1]}` : ""}
-      </Text>
+      {s.rpe_range ? <Text style={type.small}>{`Target effort · RPE ${s.rpe_range[0]}–${s.rpe_range[1]}`}</Text> : null}
       {heatOn ? (
         <View style={styles.heatRow}>
           {heatFailed ? (
@@ -238,9 +258,12 @@ function DayBox({ d }: { d: DayCell }) {
 }
 
 const useStyles = makeStyles(({ palette }) => ({
-  flex: { flex: 1 },
+  stat: { flex: 1, alignItems: "center", gap: 2 },
+  statValue: { fontFamily: fonts.display, fontSize: 16, color: palette.ink, letterSpacing: -0.4 },
   head: { flexDirection: "row", alignItems: "center", gap: 8 },
-  bigPace: { fontSize: 44, lineHeight: 50 },
+  scene: { margin: -18, marginBottom: 0, backgroundColor: palette.periwinkle },
+  sceneText: { position: "absolute", left: "5%", top: "8%", width: "49%", gap: 4 },
+  sceneTitle: { fontSize: 25, lineHeight: 30, color: "#0E1E45", letterSpacing: -1, transform: [{ skewX: "-8deg" }] },
   heatRow: { gap: 6, borderTopWidth: 1, borderTopColor: palette.line, paddingTop: 10 },
   heatTap: { gap: 6 },
   days: { flexDirection: "row", gap: 4, marginTop: 10 },

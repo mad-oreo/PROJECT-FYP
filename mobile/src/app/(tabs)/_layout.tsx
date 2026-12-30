@@ -1,4 +1,6 @@
 import { Tabs } from "expo-router/js-tabs";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useMotion } from "@/motion";
 import { Text, View } from "react-native";
 
 import { fonts, useTheme } from "@/theme";
@@ -33,15 +35,21 @@ function TabIcon({ glyph, focused }: { glyph: string; focused: boolean }) {
 }
 
 export default function TabsLayout() {
+  const bottom = Math.max(10, useSafeAreaInsets().bottom);
+  const { reduced } = useMotion();
   const { palette } = useTheme();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
+        animation: reduced ? "none" : "fade",
         tabBarActiveTintColor: palette.strong,
         tabBarInactiveTintColor: palette.muted,
         tabBarLabelStyle: { fontFamily: fonts.heading, fontSize: 11, lineHeight: 15 },
         tabBarStyle: {
+          height: 57 + bottom,
+          paddingTop: 6,
+          paddingBottom: bottom,
           backgroundColor: palette.card,
           borderTopWidth: 1.5,
           borderTopColor: palette.outlineColor,
