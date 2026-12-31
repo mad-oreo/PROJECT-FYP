@@ -9,7 +9,7 @@ import { Pressable, Text, View } from "react-native";
 import { ApiError, getHeat, getToday, resume } from "@/api";
 import { PaceTiles, StepBar } from "@/charts";
 import { fmtDate, fmtKm, fmtMin, fmtRange } from "@/format";
-import { HeatChip } from "@/heat";
+import { HeatChip, HeatSource } from "@/heat";
 import { useMotion, WeekProgress } from "@/motion";
 import { useSession } from "@/session";
 import { fonts, makeStyles, useTheme } from "@/theme";
@@ -53,15 +53,15 @@ export default function TodayTab() {
 
   const view = today.data;
   return (
-    <Screen0 onRefresh={refresh} refreshing={today.loading && !!view}>
+    <Screen0 onRefresh={refresh} refreshing={(today.loading || heat.loading) && !!view}>
       {!view ? (
         today.error ? <ErrorNotice error={today.error} onRetry={today.reload} /> : <Loading />
       ) : (
         <TodayBody
           view={view}
-          heat={heat.data?.on ? heat.data : null}
+          heat={!heat.error && heat.data?.on && heat.data.city === view.home_city ? heat.data : null}
           heatFailed={view.heat_on && !!heat.error}
-          heatLoading={view.heat_on && heat.loading && !heat.data && !heat.error}
+          heatLoading={view.heat_on && heat.loading && !heat.error}
           onResume={doResume}
           resumeError={resumeError}
         />
@@ -163,6 +163,7 @@ function TodayBody({ view, heat, heatFailed, heatLoading, onResume, resumeError 
               <Pressable key={n.ref} onPress={() => router.push({ pathname: "/session/[ref]", params: { ref: n.ref } })} accessibilityRole="link" accessibilityLabel={`${n.title}, open details`}>
                 <SessionCard date={n.date} title={n.title} detail={[fmtMin(n.planned_min), n.main_pace].filter(Boolean).join(" · ")} zone={n.zone}>
                   {h && h.level_label && h.colour ? <HeatChip level={h.advice?.heat_level} label={h.level_label} colour={h.colour} /> : null}
+                  {h?.advice ? <HeatSource advice={h.advice} showCity /> : null}
                 </SessionCard>
               </Pressable>
             );
@@ -229,6 +230,7 @@ function TodayRun({ s, heat, heatOn, heatFailed, heatLoading, attribution }: { s
                 {heat.pace_adjusted ? `Heat pace ${heat.pace_adjusted}. ` : "Run by feel in this heat. "}
                 {heat.best_start ? `Cooler at ${heat.best_start}.` : ""}
               </Text>
+              {heat.advice ? <HeatSource advice={heat.advice} showCity /> : null}
               {attribution ? <Text style={type.small}>{attribution}</Text> : null}
             </Pressable>
           ) : heat?.advice ? (

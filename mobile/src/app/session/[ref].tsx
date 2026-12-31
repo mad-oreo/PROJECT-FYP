@@ -7,7 +7,7 @@ import { Pressable, Text, View } from "react-native";
 import { getHeat, getToday } from "@/api";
 import { StepBar } from "@/charts";
 import { fmtDate, fmtKm, fmtMin } from "@/format";
-import { HeatChip, HeatLegend, HourStrip } from "@/heat";
+import { HeatChip, HeatLegend, HeatSource, HourStrip } from "@/heat";
 import { makeStyles, useTheme } from "@/theme";
 import type { HeatSession, HeatView, SessionDetail } from "@/types";
 import { Card, Divider, ErrorNotice, Loading, Notice, PrimaryButton, Screen, ToggleRow, ZonePill } from "@/ui";
@@ -146,6 +146,7 @@ function HeatCard({ data, h, failed, loading, indoor, onIndoor }: HeatCardProps)
                 <Text style={type.bodySoft}>{`${adv.wbgt_mean.toFixed(1)}° WBGT${adv.wbgt_max != null ? ` · max ${adv.wbgt_max.toFixed(1)}` : ""}`}</Text>
               ) : null}
             </View>
+            <HeatSource advice={adv} />
             {adv.user_message ? <Text style={type.body}>{adv.user_message}</Text> : null}
             {h.hours.length > 0 ? (
               <>

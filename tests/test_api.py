@@ -772,6 +772,33 @@ def test_invalid_day_request_fetches_no_weather(client, tmp_path, monkeypatch):
     assert bad_rpe.status_code == 400 and _CountingProvider.calls == 0
 
 
+def test_heat_refresh_uses_new_forecast_for_selected_city(client, tmp_path, monkeypatch):
+    _heat_runner(tmp_path)
+    kuching = Location("Kuching, Malaysia", 1.6, 110.3)
+    monkeypatch.setattr(heat, "geocode", lambda city: kuching)
+
+    class Forecast(_StubProvider):
+        def __init__(self, wbgt):
+            self.wbgt = wbgt
+
+        def series(self, loc, start, end):
+            assert loc == kuching
+            series = super().series(loc, start, end)
+            for hour in series.hours:
+                hour.wbgt_c = self.wbgt
+            return series
+
+    forecasts = iter([Forecast(24.0), Forecast(27.0)])
+    monkeypatch.setattr(heat, "provider", lambda: next(forecasts))
+    url = "/runners/test-runner/heat"
+    assert client.put(url, json={"city": "Kuching"}).status_code == 200
+    for wbgt in (24.0, 27.0):
+        view = client.get(url).json()
+        assert view["city"] == kuching.city
+        assert view["sessions"][0]["advice"]["wbgt_mean"] == wbgt
+        assert view["sessions"][0]["hours"][0]["wbgt"] == wbgt
+
+
 def test_heat_get_weather_down_is_200_and_saves_no_baseline(client, tmp_path, monkeypatch):
     monkeypatch.setattr(heat, "provider", lambda *a, **k: _DownProvider())
     _heat_runner(tmp_path)

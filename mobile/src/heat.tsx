@@ -4,7 +4,7 @@ import React from "react";
 import { Text, View } from "react-native";
 
 import { makeStyles, useTheme } from "./theme";
-import type { HeatLevel, HourWbgt } from "./types";
+import type { HeatAdvice, HeatLevel, HourWbgt } from "./types";
 
 /** A colour square plus the level text (ink), e.g. "Hot". */
 export function HeatChip({ level, label, colour }: { level?: number | null; label: string; colour: string }) {
@@ -16,6 +16,16 @@ export function HeatChip({ level, label, colour }: { level?: number | null; labe
       <Text style={type.label}>{level != null ? `${level} · ${label}` : label}</Text>
     </View>
   );
+}
+
+/** Keep the year visible when a demo date uses an older day's weather. */
+export function HeatSource({ advice, showCity = false }: { advice: HeatAdvice; showCity?: boolean }) {
+  const { type } = useTheme();
+  if (!advice.weather_source || advice.wbgt_mean == null) return null;
+  const source = advice.replayed_from
+    ? `Historical replay from ${advice.replayed_from}`
+    : advice.weather_source === "fixture" ? "Recorded sample" : "Hourly weather estimate";
+  return <Text style={type.small}>{showCity ? `${advice.location_city} · ${source}` : source}</Text>;
 }
 
 type HourStripProps = {

@@ -78,7 +78,6 @@ class Store:
         env_dir = os.environ.get("PACU_DATA_DIR", "").strip()
         self.dir = Path(data_dir) if data_dir is not None else (Path(env_dir) if env_dir else config.DATA_DIR)
         self.lock = threading.RLock()
-        self._provider: Any = None
 
     def path(self, slug: str) -> Path:
         return self.dir / f"{slug}.json"
@@ -90,11 +89,6 @@ class Store:
             return Runner.load(self.path(slug))
         except UNREADABLE:  # server fault, not bad input: name the file, never rewrite it
             raise HTTPException(500, f"Runner file '{slug}.json' is unreadable (corrupt data file).") from None
-
-    def heat_provider(self) -> Any:
-        if self._provider is None:
-            self._provider = heat.provider()
-        return self._provider
 
 
 def _update(r: Runner) -> Any:
@@ -292,7 +286,7 @@ def create_app(
                                          body.extra_run.model_dump() if body.extra_run else None, is_paused(res))
                 logs = r.with_saved_details(week, logs)  # start time and treadmill saved by day, before W12
                 if r.heat_on:
-                    logs = heat.attach(r, logs, store.heat_provider())
+                    logs = heat.attach(r, logs, heat.provider())
                 new = r.submit_week(res, week, logs, tuple(body.recovery_answers), body.pain)
             r.save(store.dir)  # only now: any ValueError above left the file untouched
             return _closed(r, res, week, new)
@@ -344,7 +338,7 @@ def create_app(
                 log = log_from_day_entry(week, body.model_dump())
                 r.check_day_log(res, log)  # a bad request fetches no weather
                 if r.heat_on:
-                    log = heat.attach(r, [log], store.heat_provider())[0]
+                    log = heat.attach(r, [log], heat.provider())[0]
                 new = r.save_day_log(res, log)
             r.save(store.dir)  # only now: any ValueError above left the file untouched
             return today_view(r, new)
@@ -368,7 +362,7 @@ def create_app(
             res = _update(r)
             before = r.heat_baseline
             refs = frozenset(x.strip() for x in indoor.split(",") if x.strip())
-            out = heat_view(r, res, store.heat_provider(), refs)
+            out = heat_view(r, res, heat.provider(), refs)
             if r.heat_baseline != before:
                 r.save(store.dir)
             return out

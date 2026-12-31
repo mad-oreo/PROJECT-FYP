@@ -22,7 +22,7 @@ from components.heat.baseline import baseline_wbgt
 from components.heat.levels import heat_level
 from components.heat.location import make_location, resolve, round_coord
 from components.heat.models import HourlyWeather, Location, WeatherSeries, WeatherUnavailable
-from components.heat.provider import FixtureProvider, map_replay_date
+from components.heat.provider import FixtureProvider, geocode, map_replay_date
 from personas.loader import all_personas
 
 PERSONAS = {m["id"]: i for m, i in all_personas()}
@@ -69,6 +69,49 @@ def test_w1_log_location_beats_home_and_rounds():
     loc = resolve(KL, 4.4712, 101.3801)
     assert (loc.lat, loc.lon) == (4.5, 101.4)
     assert make_location("x", 3.14159, 101.71234) == Location("x", 3.1, 101.7)
+
+
+@pytest.mark.parametrize("city,expected", [
+    ("George Town", "George Town"), ("George Town, Malaysia", "George Town"),
+    ("kl", "Kuala Lumpur"), ("JB", "Johor Bahru"), ("KK", "Kota Kinabalu"),
+    ("PJ", "Petaling Jaya"), ("Kuching, MY", "Kuching"),
+])
+def test_geocode_malaysian_cities(city, expected):
+    def lookup(url, params, timeout):
+        assert params["countryCode"] == "MY" and params["name"] == expected
+        return {"results": [{"name": expected, "country": "Malaysia", "latitude": 5.411, "longitude": 100.335}]}
+
+    assert geocode(city, fetch=lookup) == Location(f"{expected}, Malaysia", 5.4, 100.3)
+
+
+def test_geocode_explicit_malaysia_never_uses_foreign_namesake():
+    def lookup(url, params, timeout):
+        assert params["countryCode"] == "MY"
+        return {}
+
+    with pytest.raises(WeatherUnavailable):
+        geocode("Unknown, Malaysia", fetch=lookup)
+
+
+def test_geocode_free_text_preserves_global_lookup():
+    def lookup(url, params, timeout):
+        if "countryCode" in params:
+            return {}
+        return {"results": [{"name": "Singapore", "country": "Singapore", "latitude": 1.3, "longitude": 103.8}]}
+
+    assert geocode("Singapore", fetch=lookup).lat == 1.3
+
+
+def test_mixed_week_labels_replay_per_run(plan):
+    w, s = first(plan, EASY)
+    series = series_for(s.date, {})
+    series.source = "replay"
+    series.replayed_from[(s.date + timedelta(days=1)).isoformat()] = "2025-01-01"
+    adv = advise(s, session_ref(w, s), series, 24.0, KL, time(6, 30))
+    assert adv.weather_source == "live" and adv.replayed_from is None
+    series.replayed_from[s.date.isoformat()] = "2024-12-31"
+    adv = advise(s, session_ref(w, s), series, 24.0, KL, time(6, 30))
+    assert adv.weather_source == "replay" and adv.replayed_from == "2024-12-31"
 
 
 # --- W5 window ---------------------------------------------------------------------------

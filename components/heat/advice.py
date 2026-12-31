@@ -10,7 +10,7 @@ from components.component2.zones import fmt_pace
 
 from . import config as default_config
 from .levels import heat_level, level_label
-from .models import HeatAdvice, Location, WeatherSeries
+from .models import LIVE, REPLAY, HeatAdvice, Location, WeatherSeries
 from .window import window
 
 EFFORT_NOTE = Message("HEAT_USE_EFFORT", "Too hot for pace targets: run by effort (RPE) instead (W8).")
@@ -72,6 +72,9 @@ def advise(session: Session, session_ref: str, series: Optional[WeatherSeries], 
                      hr_range=session.hr_range)
     if series is not None:
         adv.replayed_from = series.replayed_from.get(session.date.isoformat())
+        # A week can straddle the forecast boundary. Only the mapped days are replays.
+        if series.source == REPLAY and not adv.replayed_from:
+            adv.weather_source = LIVE
     w = None if series is None else window(series.day(session.date), datetime.combine(session.date, planned_start),
                                             session.minutes)
     if w is None:  # W2 failure -> effort guidance (E-2), no exception

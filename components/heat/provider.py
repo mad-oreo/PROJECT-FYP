@@ -269,9 +269,22 @@ class FixtureProvider:
 
 def geocode(city: str, cfg: Any = default_config, fetch: Fetch = http_get_json) -> Location:
     """Brief 3.1: city name -> rounded Location (Open-Meteo geocoding). Raises WeatherUnavailable."""
-    data = fetch(cfg.GEOCODING_URL, {"name": city, "count": 1, "language": "en", "format": "json"},
-                 cfg.HTTP_TIMEOUT_S)
-    results = data.get("results") or []
+    # Prefer local matches for bare names. A saved "City, Malaysia" or a Malaysian
+    # shortcut must never fall back to a namesake in another country.
+    name, sep, country = city.strip().rpartition(",")
+    malaysia = country.strip().casefold() in ("malaysia", "my") and bool(sep)
+    query = name.strip() if malaysia else city.strip()
+    if not sep or malaysia:
+        query = {"kl": "Kuala Lumpur", "jb": "Johor Bahru", "kk": "Kota Kinabalu",
+                 "pj": "Petaling Jaya"}.get(query.casefold(), query)
+    params = {"name": query, "count": 1, "language": "en", "format": "json"}
+    if not sep or malaysia:
+        params["countryCode"] = "MY"
+    results = fetch(cfg.GEOCODING_URL, params, cfg.HTTP_TIMEOUT_S).get("results") or []
+    if not results and not sep and query == city.strip():
+        # Preserve the existing free-text search for places outside Malaysia.
+        del params["countryCode"]
+        results = fetch(cfg.GEOCODING_URL, params, cfg.HTTP_TIMEOUT_S).get("results") or []
     if not results:
         raise WeatherUnavailable(f"city not found: {city}")
     r = results[0]

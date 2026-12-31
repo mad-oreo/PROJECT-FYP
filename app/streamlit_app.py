@@ -245,7 +245,8 @@ def page_setup(r: Runner) -> None:
         maxhr = c1.number_input("Max heart rate (optional, 0 = unknown)", 0, 230, 0)
         injured = c2.checkbox("I am injured or in pain right now")
         city = c1.text_input("Home city (for heat advice; leave blank for none)", value=r.home_city or "Kuala Lumpur",
-                             help="Only the city name and coordinates rounded to ~11 km are stored (E-1).")
+                             help="Try Ipoh, George Town, Johor Bahru or Kuching. Times are in Malaysia time. "
+                                  "Only the city name and coordinates rounded to ~11 km are stored (E-1).")
         usual = c2.time_input("Usual run time", value=dtime.fromisoformat(r.usual_run_time or "06:30"))
         st.markdown(f"**How has your week been?** ({config.RECOVERY_SCALE})")
         q = [st.slider(text, 1, 5, config.DEFAULT_RECOVERY_ANSWER, key=f"setup_q{i}")
@@ -396,18 +397,12 @@ def show_record(rec) -> None:
     msgs(rec.notes, "info")
 
 
-@st.cache_resource
-def heat_provider():
-    """One weather provider per server (replay mode by default; keeps an in-memory cache)."""
-    return heat.provider()
-
-
 def heat_section(r: Runner, res, w, key: str, indoor: frozenset) -> None:
     """Heat Engine advice for this week's runs inside the 7-day window (W5, W7-W11)."""
     st.markdown(f"#### Heat advice · {r.home_city} · usual run time {r.usual_run_time}")
     with st.spinner("Checking the weather (the first time loads the WBGT library, about 15 s)..."):
         before = dict(r.heat_baseline or {})
-        adv = heat.week_advice(r, res, w, heat_provider(), indoor)
+        adv = heat.week_advice(r, res, w, heat.provider(), indoor)
         if (r.heat_baseline or {}) != before:
             save(r)
     if not adv:
@@ -430,6 +425,8 @@ def heat_section(r: Runner, res, w, key: str, indoor: frozenset) -> None:
             chip = theme.heat_chip(a.heat_level, a.heat_label or "", H.LEVEL_COLOURS.get(a.heat_level, "#9e9e9e"))
             wb = f"WBGT {a.wbgt_mean:.1f} °C" if a.wbgt_mean is not None else ""
             extra = f" Weather replayed from {a.replayed_from}." if a.replayed_from else ""
+            if a.weather_source == "live" and a.wbgt_mean is not None:
+                extra = " Hourly weather estimate."
             c[0].html(theme.heat_row(day, s.title, chip, wb, a.user_message + extra))
         c[1].checkbox("Treadmill", key=f"tm-{key}-{ref}")
     st.caption(f"{H.ATTRIBUTION}. Advice only: the plan itself is not changed (E-9).")
@@ -539,7 +536,7 @@ def page_week(r: Runner) -> None:
             logs.append(SessionLog(ex_day, None, DONE, minutes=float(ex_min), rpe=int(ex_rpe), km=float(ex_km)))
         if r.heat_on:
             with st.spinner("Attaching the weather to your runs (W12)..."):
-                logs = heat.attach(r, logs, heat_provider())
+                logs = heat.attach(r, logs, heat.provider())
         try:
             r.submit_week(res, w, logs, tuple(q), pain)
         except ValueError as e:

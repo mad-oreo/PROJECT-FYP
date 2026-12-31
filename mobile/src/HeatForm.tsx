@@ -5,10 +5,15 @@ import { useState } from "react";
 import { ApiError, putHeat } from "@/api";
 import { useSession } from "@/session";
 import type { RunnerView } from "@/types";
-import { Field, Notice, PrimaryButton } from "@/ui";
+import { Choice, Field, Notice, PrimaryButton } from "@/ui";
 
 /** The start time offered before the runner picks one (the brief's example). */
 export const DEFAULT_START_TIME = "06:30";
+
+const CITIES = [
+  "Kuala Lumpur", "Shah Alam", "George Town", "Ipoh",
+  "Johor Bahru", "Kuantan", "Kuching", "Kota Kinabalu",
+].map((name) => ({ name, code: `${name}, Malaysia` }));
 
 type Props = {
   slug: string;
@@ -28,6 +33,12 @@ export function HeatForm({ slug, initialCity, initialTime, onSaved, saveTitle = 
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 
+  const changeCity = (value: string) => {
+    setCity(value);
+    setError(null);
+    setSaved(null);
+  };
+
   const save = async () => {
     setError(null);
     setSaved(null);
@@ -43,8 +54,16 @@ export function HeatForm({ slug, initialCity, initialTime, onSaved, saveTitle = 
 
   return (
     <>
-      <Field label="Home city" value={city} onChangeText={setCity} autoCapitalize="words" placeholder="For example Kuala Lumpur" />
-      <Field label="Usual start time" value={time} onChangeText={setTime} placeholder="HH:MM" hint="Use 24-hour time, for example 06:30." />
+      <Choice label="Quick picks in Malaysia" options={CITIES} value={city} onChange={changeCity} />
+      <Field
+        label="Home city"
+        value={city}
+        onChangeText={changeCity}
+        autoCapitalize="words"
+        placeholder="Type a city name"
+        hint="Choose a city above or type another one. Heat advice uses hourly weather estimates for your run time."
+      />
+      <Field label="Usual start time (MYT)" value={time} onChangeText={setTime} placeholder="HH:MM" hint="Use 24-hour time, for example 06:30." />
       {error ? <Notice kind="warning">{error}</Notice> : null}
       {saved ? <Notice kind="success">{saved}</Notice> : null}
       <PrimaryButton title={saveTitle} onPress={save} disabled={city.trim().length === 0} secondary={secondary} />

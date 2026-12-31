@@ -2,7 +2,7 @@
 module only picks the provider, keeps the W6 baseline per plan version and calls the rules."""
 from __future__ import annotations
 
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Optional
 
 from components.component2.models import Week
@@ -42,8 +42,9 @@ def run_time(runner: Runner) -> time:
 
 
 def provider(mode: Optional[str] = None) -> WeatherProvider:
-    """The app's provider: replay by default, so demo-clock dates always have weather (Section 8)."""
-    return make_provider(mode or H.WEATHER_MODE, today=date.today())
+    """One provider per request. Reuse hourly results within the view, never across refreshes."""
+    today = datetime.now(timezone(timedelta(hours=H.UTC_OFFSET_H))).date()
+    return make_provider(mode or H.WEATHER_MODE, today=today)
 
 
 def ensure_baseline(runner: Runner, res: UpdateResult, prov: WeatherProvider) -> Optional[float]:
