@@ -2,11 +2,10 @@
 
 Each constant names its rule ID and its source:
 - ``SOURCE: <citation> [log n]``: literature-based. "log n" is the row in the
-  rule-specification verification log (checked 11-13 Nov 2026). Daniels page
-  numbers are not verified yet, so Daniels tags say "page TBC".
-- ``OWN DESIGN (A-n)``: Naji's own design; see ASSUMPTIONS.md for A-n.
-- ``SOURCE: TBC``: not covered by the source map (``LAYOUT`` and
-  ``KNOPP_WEEKLY_INCREASE_PCT``).
+  rule-specification verification log (checked 11-13 Nov 2026). Citations to
+  Daniels (2022) identify chapter, section heading, and table/figure number
+  from the 4th edition ebook copy in the project corpus.
+- ``OWN DESIGN (A-n)``: Naji's own design; see ASSUMPTIONS.md for A-1 to A-50.
 - ``DEFINITION``: a unit, a standard definition or a numerical tolerance, not a
   training rule, so it needs no source (``DISTANCE_KM``, ``DAYS_PER_WEEK``,
   ``ACWR_TOLERANCE``, ``FLOAT_EPS``).
@@ -38,7 +37,7 @@ ZONES = ("Z1", "Z2", "Z3", "Z4", "Z5")
 # Zone names, % max HR bands and RPE (CR10) ranges.
 # SOURCE: Knopp et al. (2024), Table 2, p. 5 [log 5] (Knopp adapted the model
 # from Jamnick et al. and Seiler; do not credit Knopp as originator).
-# Zone <-> Daniels E/M/T heart-rate bands: SOURCE: Daniels (2022), Ch. 4, page TBC [log 23].
+# Zone <-> Daniels E/M/T heart-rate bands: SOURCE: Daniels (2022), Ch. 4 [log 23].
 ZONE_NAMES = {
     "Z1": "Slow endurance",
     "Z2": "Extensive endurance",
@@ -69,7 +68,7 @@ EASY_ZONES = ("Z1", "Z2")
 # C rules: recovery score and capacity
 # ---------------------------------------------------------------------------
 # Three recovery questions (sleep, muscle recovery, freshness), each 1-5, summed.
-# SOURCE: Daniels (2022), Ch. 2, Table 2.1 "Stress Table", page TBC [log 35];
+# SOURCE: Daniels (2022), Ch. 2, Table 2.1 "Stress Table" [log 35];
 # Goldberg et al. (2025), Abstract [log 37]; Smyth et al. (2022), s. 2.1.3, p. 793 [log 36].
 RECOVERY_Q_COUNT = 3
 RECOVERY_Q_MIN = 1
@@ -82,22 +81,22 @@ MILEAGE_LOW_BELOW_KM = 20.0
 MILEAGE_HIGH_ABOVE_KM = 40.0
 # Rules C1-C4 and their priority order (lowest number wins). OWN DESIGN (A-34)
 C_RULE_PRIORITY = ("C1", "C2", "C3", "C4")
-# Runs per week. SOURCE: Daniels (2022), Ch. 16 "Novice Training", page TBC [log 24];
+# Runs per week. SOURCE: Daniels (2022), Ch. 16 "Novice Training" [log 24];
 # Knopp et al. (2024), Table 3 (4.1 +/- 0.9 sessions) [log 9].
 RUNS_PER_WEEK = {"Conservative": 3, "Standard": 4, "Progressive": 5}
-# Hard sessions per week in build/peak. SOURCE: Daniels (2022), Ch. 16, page TBC [log 24];
+# Hard sessions per week in build/peak. SOURCE: Daniels (2022), Ch. 16 [log 24];
 # Knopp et al. (2024), Discussion p. 10 [log 12], citing Midgley et al. (2007) and
 # Boullosa et al. (2020) (secondary: as cited in Knopp et al., 2024).
 HARD_SESSIONS_PER_WEEK = {"Conservative": 1, "Standard": 2, "Progressive": 2}
 # V2 step = 1.6 km per weekly run. SOURCE: Daniels (2022), Ch. 4 "Training Suggestions";
-# Ch. 13 "Phase I", page TBC [log 21].
+# Ch. 13 "Phase I" [log 21].
 V2_KM_PER_RUN = 1.6
 
 # ---------------------------------------------------------------------------
 # P rules: plan length and phases
 # ---------------------------------------------------------------------------
 DAYS_PER_WEEK = 7  # DEFINITION
-# P1: 24-week cap. SOURCE: Daniels (2022), Ch. 10 "Adapt the Phase Lengths as Necessary", page TBC [log 17].
+# P1: 24-week cap. SOURCE: Daniels (2022), Ch. 10 "Adapt the Phase Lengths as Necessary" [log 17].
 MAX_PLAN_WEEKS = 24
 # A-28: a plan needs at least 2 whole weeks (1 non-taper week + race week). OWN DESIGN (A-28)
 MIN_PLAN_WEEKS = 2
@@ -105,14 +104,14 @@ MIN_PLAN_WEEKS = 2
 # 5K/10K 6 and HM 9: OWN DESIGN (A-47), built on Daniels (2022), Ch. 10, Fig. 10.2 [log 17].
 # Marathon 12: SOURCE: Feely et al. (2023), Abstract; Smyth et al. (2022), p. 794;
 # Knopp et al. (2024), p. 6 [log 34].
-# Conservative marathon 18: SOURCE: Daniels (2022), Ch. 16, Table 16.2, page TBC [log 31].
+# Conservative marathon 18: SOURCE: Daniels (2022), Ch. 16, Table 16.2 [log 31].
 MIN_WEEKS = {"5K": 6, "10K": 6, "HM": 9, "M": 12}
 MIN_WEEKS_CONSERVATIVE_M = 18
 # P2b: 5K recommended 8-12 weeks (about 9). SOURCE: Plateau et al. (2022), pp. 1-2;
 # Relph et al. (2023), Methods [log 32, 33].
 FIVE_K_RECOMMENDED_MIN_WEEKS = 8
 FIVE_K_RECOMMENDED_MAX_WEEKS = 12
-# P3: Daniels week numbers per phase. SOURCE: Daniels (2022), Ch. 10, Fig. 10.2, page TBC [log 17].
+# P3: Daniels week numbers per phase. SOURCE: Daniels (2022), Ch. 10, Fig. 10.2 [log 17].
 DANIELS_PHASE_WEEKS = {
     "I": (1, 2, 3, 13, 21, 23),
     "II": (7, 8, 9, 18, 19, 20),
@@ -123,7 +122,7 @@ DANIELS_PHASE_ORDER = ("I", "II", "III", "IV")
 # A-1 PACU phase mapping (Phase IV's last T1 weeks become taper). OWN DESIGN (A-1)
 PACU_PHASE_OF_DANIELS = {"I": "base", "II": "build", "III": "peak", "IV": "peak"}
 # P4: every 4th plan week is a recovery week with no hard sessions.
-# SOURCE: Daniels (2022), Ch. 16 (4-week cycle plans), page TBC [log 26]; Feely et al. (2023), Introduction [log 16].
+# SOURCE: Daniels (2022), Ch. 16 (4-week cycle plans) [log 26]; Feely et al. (2023), Introduction [log 16].
 RECOVERY_WEEK_EVERY = 4
 # P4: recovery week volume = 80% of the previous week's planned level. OWN DESIGN (A-40)
 RECOVERY_WEEK_FRACTION = 0.80
@@ -141,7 +140,7 @@ PLAN_EASY_SHARE_BENCHMARK = 0.80
 # V rules: volume
 # ---------------------------------------------------------------------------
 # V2: hold the level for 3 weeks, then a recovery week, then step.
-# SOURCE: Daniels (2022), Ch. 4 "Training Suggestions"; Ch. 13 "Phase I", page TBC [log 21].
+# SOURCE: Daniels (2022), Ch. 4 "Training Suggestions"; Ch. 13 "Phase I" [log 21].
 V2_HOLD_WEEKS = 3
 # V4 entry minimums (km/week). OWN DESIGN (A-35)
 ENTRY_MIN_KM = {"5K": 5.0, "10K": 10.0, "HM": 15.0, "M": 25.0}
@@ -159,11 +158,11 @@ PEAK_TARGET_KM = {
 # L rules: long run
 # ---------------------------------------------------------------------------
 # L1: <= 30% of week km below 64 km; otherwise <= min(25%, 150 min at Z2).
-# SOURCE: Daniels (2022), Ch. 4 "Long Runs and Increasing Mileage", page TBC [log 19].
+# SOURCE: Daniels (2022), Ch. 4 "Long Runs and Increasing Mileage" [log 19].
 L1_THRESHOLD_KM = 64.0
 L1_FRACTION_LOW = 0.30
 L1_FRACTION_HIGH = 0.25
-# 150 min long-run time cap. SOURCE: Daniels (2022), Ch. 4 "Training Suggestions", page TBC [log 20].
+# 150 min long-run time cap. SOURCE: Daniels (2022), Ch. 4 "Training Suggestions" [log 20].
 LONG_RUN_MAX_MIN = 150.0
 # L2 caps by distance (km).
 # Marathon 32 km: SOURCE: Knopp et al. (2024), Results p. 8; Conclusions point 4 [log 10].
@@ -195,16 +194,16 @@ RACE_WEEK_HARD_SESSIONS = 1
 # S rules: sessions
 # ---------------------------------------------------------------------------
 # S1 weekly layout by offset from the long-run weekday (0 = long-run day).
-# User-chosen long-run day: SOURCE: Daniels (2022), Ch. 8, Ch. 13, Ch. 16 (Table 16.2), page TBC [log 38].
+# User-chosen long-run day: SOURCE: Daniels (2022), Ch. 8, Ch. 13, Ch. 16 (Table 16.2) [log 38].
 # Default long-run day = race weekday: OWN DESIGN (A-43), see engine.generate_plan.
-# Slot pattern per capacity (which offsets are LONG/HARD/EASY): SOURCE: TBC (not in the source map).
+# Slot pattern per capacity (which offsets are LONG/HARD/EASY): OWN DESIGN (A-50).
 LAYOUT = {
     "Conservative": {0: "LONG", 3: "HARD", 5: "EASY"},
     "Standard": {0: "LONG", 2: "HARD", 4: "EASY", 5: "HARD"},
     "Progressive": {0: "LONG", 1: "EASY", 2: "HARD", 4: "EASY", 5: "HARD"},
 }
 # S2: at least 2 easy/rest days between hard sessions.
-# SOURCE: Daniels (2022), Ch. 16 (novice and 2Q plans), page TBC [log 24].
+# SOURCE: Daniels (2022), Ch. 16 (novice and 2Q plans) [log 24].
 S2_MIN_DAYS_BETWEEN_HARD = 2
 # S2: no hard session on the day before or after the long run. OWN DESIGN (A-44)
 S2_LONG_RUN_GAP_DAYS = 1
@@ -212,11 +211,11 @@ S2_LONG_RUN_GAP_DAYS = 1
 # OWN DESIGN (A-14): 6 falls inside Daniels' 6-8.
 STRIDES_COUNT = 6
 STRIDES_DURATION_TEXT = "15-20 s"
-# S3: easy runs aim for >= 30 min. SOURCE: Daniels (2022), Ch. 4 "Training Suggestions", page TBC [log 20].
+# S3: easy runs aim for >= 30 min. SOURCE: Daniels (2022), Ch. 4 "Training Suggestions" [log 20].
 EASY_RUN_MIN_MIN = 30.0
 # S3/A-20: if remaining km per easy run < 1.0 km, convert the last hard session. OWN DESIGN (A-20)
 EASY_RUN_MIN_KM_FOR_HARD = 1.0
-# S4 main-set caps (Daniels M/T/I/R limits). SOURCE: Daniels (2022), Ch. 4 (M, T, I, R sections), page TBC [log 22].
+# S4 main-set caps (Daniels M/T/I/R limits). SOURCE: Daniels (2022), Ch. 4 (M, T, I, R sections) [log 22].
 S4_Z3_FRACTION = 0.20
 S4_Z3_MAX_KM = 29.0
 S4_Z3_MAX_MIN = 110.0
@@ -247,7 +246,7 @@ MIN_CONTINUOUS_MIN = 10.0
 # Session content (by track and PACU phase).
 # Long-track sessions (run/walk in base, T reps 3/5 min, 20 min continuous T,
 # race-pace run, 4 x 5 min T about 5 days out, 10 strides):
-# SOURCE: Daniels (2022), Ch. 16, Table 16.2, page TBC [log 31].
+# SOURCE: Daniels (2022), Ch. 16, Table 16.2 [log 31].
 LT_BUILD_REP_S_FIRST_HALF = 180.0
 LT_BUILD_REP_S_SECOND_HALF = 300.0
 LT_BUILD_JOG_S = 120.0
@@ -313,8 +312,9 @@ G2_MIN_FACTOR = 1e-3  # below this, scaling cannot reach the target: go to A-27
 # ---------------------------------------------------------------------------
 # "Reached peak target" allows for output rounding (km are shown to 0.1).
 REPORT_KM_TOLERANCE = 0.05
-# Weekly-increase benchmark of 5-9%, report only. The brief attributes it to Knopp et al.
-# (2024) but the source map has no verification-log row for it. SOURCE: TBC
+# Weekly-increase benchmark of 5-9%, report only.
+# SOURCE: Knopp et al. (2024), Results p. 9 ("Progression of Training Plan": 5 +/- 3%,
+# 7 +/- 3% and 9 +/- 4% per week) and Conclusions point 3.
 KNOPP_WEEKLY_INCREASE_PCT = (5.0, 9.0)
 
 # ---------------------------------------------------------------------------

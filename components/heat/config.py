@@ -5,9 +5,10 @@ DEFINITION, FROM COMPONENT 2 / FROM COMPONENT 3 (imported, never duplicated).
 
 VERIFICATION STATUS (Romaniszyn rule, CLAUDE.md): all Section 11 sources were read on
 21 Nov 2026 from the PDFs in "new articles/" (page / table given in each tag; details in
-docs/04-citations-and-sources.md). Two values stay flagged: the 0.019 upper bound of E-6
-(not reproducible from Tan et al.'s text, and confounded with time of day) and the
-attribution of the W4 table (content verified, source URL pending).
+docs/04-citations-and-sources.md). The W4 WBGT cut-offs were traced to the Japan Sports
+Association (2019) guidebook published via Japan Ministry of the Environment (wbgt.env.go.jp).
+One caveat stays flagged: the 0.019 upper bound of E-6 (not reproducible from Tan et al.'s
+text and confounded with time of day; kept in EV5 sensitivity only).
 """
 from __future__ import annotations
 
@@ -59,10 +60,11 @@ RADIATION_AVG_MIN = 60.0  # DEFINITION: Open-Meteo radiation = mean of the prece
 
 # --- heat levels (W4) ---------------------------------------------------------------------
 # Lower bound inclusive: L1 < 21; L2 21-<25; L3 25-<28; L4 28-<31; L5 >= 31.
-# LIT: Japan Ministry of the Environment heat-illness WBGT guide (table in the corpus as
+# LIT: Japan Sports Association (2019), A Guidebook for the Prevention of Heat Disorder During
+# Sports Activities, as published by the Ministry of the Environment, Japan (Heat Illness
+# Prevention Information, https://www.wbgt.env.go.jp/en/wbgt.php; corpus copy:
 # "new articles/Screenshot 2026-11-21 150320.png"): < 21 Almost safe, 21-25 Caution, 25-28
-# Warning, 28-31 Severe Warning, >= 31 Danger. Content verified; the page URL / retrieval date
-# and the Japan Sports Association (2019) attribution are still to be recorded.
+# Warning, 28-31 Severe Warning, >= 31 Danger.
 # LIT: Racinais et al. (2023), Abstract p. 8 and Fig. 3F p. 10, for the colour-coded 1-5 format
 # only (the consensus gives no threshold table).
 LEVEL_BOUNDS = (21.0, 25.0, 28.0, 31.0)

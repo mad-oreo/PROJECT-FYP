@@ -66,13 +66,9 @@ such in the thesis.
 | A-47 | P2 minimum plan length of 6 weeks (5K/10K) and 9 weeks (HM), an own rule built on Daniels (2022), Fig. 10.2. | Source map | config `MIN_WEEKS` |
 | A-48 | G2 scales each hard session's main-set **allowance** by f, then S7 re-derives whole reps (rather than scaling the rounded reps, which would lose a rep on every cut). G3 also re-checks **L1** and **S4** against the actual (cut) week km: long-run excess moves to the easy runs (same Z2 load, same km); a main set over its S4 cap is re-sized down. | Build | `sessions.py: main_set_allowance`; `governor.py: _scale_week, _g3_s4, _g3_long_run` |
 | A-49 | **G2 factor by bisection.** The brief's f = 1.5 × chronic ÷ load assumes the whole week scales, but warm-up and cool-down never scale and reps change in whole steps. So the brief's iteration only approaches 1.5 from above, runs out of its 10 iterations, and the A-27 last resort then converts a hard session over a tiny residual: 14 conversions across the personas, 9 of them over less than 0.0001 ACWR above the cap (largest 0.0011). The default uses the **largest single f ≤ 1** for which the scaled week has ACWR ≤ 1.5. For a week with no hard sessions this equals the brief's formula exactly (the G2 worked check is unchanged). The literal formula is kept as `G2_FACTOR_METHOD = "literal"`. | Build | `governor.py: g2_factor`; config `G2_FACTOR_METHOD`, `G2_BISECT_STEPS`, `G2_MIN_FACTOR` |
+| A-50 | **S1 weekly slot layout per capacity.** Fixed day-offset templates relative to the runner's chosen long-run day (`0 = LONG`; Conservative `3 = HARD, 5 = EASY`; Standard `2 = HARD, 4 = EASY, 5 = HARD`; Progressive `1 = EASY, 2 = HARD, 4 = EASY, 5 = HARD`). | Brief §4 / Reconciled Dec 2026 | `sessions.py: build_week`; config `LAYOUT` |
 
-## Values tagged `SOURCE: TBC` (not covered by the source map)
-
-| Value | Where | Note |
-|---|---|---|
-| S1 slot pattern per capacity (which offsets are LONG / HARD / EASY) | config `LAYOUT` | The brief gives the table; the source map covers only the user-chosen day and the race-weekday default. |
-| 5-9% weekly-increase benchmark | config `KNOPP_WEEKLY_INCREASE_PCT` | The brief attributes it to Knopp et al. (2024); there is no verification-log row for it. Report only. |
+*(Resolved 26 Dec 2026: `KNOPP_WEEKLY_INCREASE_PCT` [5–9%] is now attributed directly to Knopp et al. [2024, Results p. 9, Conclusions point 3], and `LAYOUT` is registered above as `A-50`. No `SOURCE: TBC` tags remain in Component 2.)*
 
 ## Source-map rows not implemented in Component 2
 
