@@ -1,3 +1,5 @@
+import { TimerField } from "@/TimerField";
+import { Expand } from "@/motion";
 // Step 1, Predict (timing-sheet layout). Same data and requests as the classic Predict tab
 // (src/app/(tabs)/index.tsx): the phone collects the answers, sends them and shows the reply.
 // The result reads like a race result line: the marathon time large, the other distances as splits.
@@ -196,13 +198,15 @@ function PredictForm({ slug, meta, saved, onPredicted }: { slug: string; meta: M
       <Section title="Personal best" aside="optional">
         <Choice label="Distance" options={pbOptions} value={pbDist} onChange={setPbDist} />
         <Text style={type.small}>Your best race time at any of the four distances. Pick None if you have not raced.</Text>
-        {hasPb ? (
-          <Row>
-            <Field label="Hours" unit="h" kind="integer" value={pbH} onChangeText={setPbH} error={tried && pbBad(pbH) ? "not a number" : undefined} />
-            <Field label="Minutes" unit="min" kind="integer" value={pbM} onChangeText={setPbM} error={tried && pbBad(pbM) ? "not a number" : undefined} />
-            <Field label="Seconds" unit="s" kind="integer" value={pbS} onChangeText={setPbS} error={tried && pbBad(pbS) ? "not a number" : undefined} />
-          </Row>
-        ) : null}
+        <Expand open={hasPb}>
+          <TimerField label="Finish time" value={[pbH, pbM, pbS].join(":")}
+            onChange={time => {
+              const [hours, minutes, seconds] = time.split(":");
+              setPbH(hours);
+              setPbM(minutes);
+              setPbS(seconds);
+            }} />
+        </Expand>
       </Section>
 
       <Section gap={space.m}>

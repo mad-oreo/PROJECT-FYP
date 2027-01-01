@@ -1,3 +1,5 @@
+import { RunDuration } from "@/TimerField";
+import { CalendarField } from "@/CalendarField";
 // Step 4, Week (timing-sheet layout). Same data, requests and submit safety as the classic Week tab
 // (src/app/(tabs)/week.tsx): the server decides everything; the phone sends what the runner ticked
 // and typed and shows the reply. Laid out as a log sheet: tick each run off, fill in what you did.
@@ -35,6 +37,11 @@ const weekId = (v: WeekView): string => `${v.status}|${v.week?.label ?? ""}|${v.
 type Fresh = { key: string; base: WeekView | null; week: WeekView };
 
 export default function WeekTab() {
+  const { serverUrl, slug } = useSession();
+  return <RunnerWeek key={[serverUrl, slug].join("|")} />;
+}
+
+function RunnerWeek() {
   const { slug, serverUrl, meta, metaError, reloadMeta, bump } = useSession();
   const { data, error, loading, reload } = useLoad(getWeek);
   const key = `${serverUrl}|${slug ?? ""}`;
@@ -45,10 +52,6 @@ export default function WeekTab() {
   useEffect(() => {
     latest.current = data;
   });
-  useEffect(() => {
-    setSubmitted(null);
-    setFresh(null);
-  }, [key]);
 
   const accept = (week: WeekView, records: RecordView[] | null) => {
     setSubmitted(records ? { key, at: weekId(week), records } : null);
@@ -251,8 +254,8 @@ function ActiveForm({ slug, meta, view, onSubmitted, onStale, reloading }: Activ
               </View>
               {r.done ? (
                 <View style={s.runFields}>
+                  <RunDuration value={r.minutes} onChange={(t) => setRow(i, { minutes: t })} error={bad && isBad(parseNum(r.minutes)) ? "Check your duration." : undefined} />
                   <Row>
-                    <Field label="Minutes" kind="decimal" value={r.minutes} onChangeText={(t) => setRow(i, { minutes: t })} error={bad && isBad(parseNum(r.minutes)) ? "not a number" : undefined} />
                     <Field label="RPE" kind="integer" value={r.rpe} onChangeText={(t) => setRow(i, { rpe: t })} error={bad && isBad(parseNum(r.rpe)) ? "not a number" : undefined} />
                     <Field label="Distance" unit="km" kind="decimal" value={r.km} onChangeText={(t) => setRow(i, { km: t })} error={bad && isBad(parseNum(r.km)) ? "not a number" : undefined} />
                   </Row>
@@ -267,9 +270,9 @@ function ActiveForm({ slug, meta, view, onSubmitted, onStale, reloading }: Activ
         <Check label="Add a run that was not in the plan" value={extraOn} onChange={setExtraOn} />
         {extraOn ? (
           <>
-            <Field label="Date" value={exDate} onChangeText={setExDate} placeholder="YYYY-MM-DD" />
+            <CalendarField label="Date" value={exDate} onChange={setExDate} min={week?.start_date} max={week?.end_date} />
+            <RunDuration value={exMin} onChange={setExMin} error={tried && exBad(exMin) ? "needed" : undefined} />
             <Row>
-              <Field label="Minutes" kind="decimal" value={exMin} onChangeText={setExMin} error={tried && exBad(exMin) ? "needed" : undefined} />
               <Field label="RPE" kind="integer" value={exRpe} onChangeText={setExRpe} error={tried && exBad(exRpe) ? "needed" : undefined} />
               <Field label="Distance" unit="km" kind="decimal" value={exKm} onChangeText={setExKm} error={tried && exBad(exKm) ? "needed" : undefined} />
             </Row>

@@ -1,7 +1,9 @@
+import { Welcome } from "@/Welcome";
+import { useSession } from "@/session";
 import { Tabs } from "expo-router/js-tabs";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useMotion } from "@/motion";
-import { Text, View } from "react-native";
+import { useEntrance, useMotion } from "@/motion";
+import { Animated, Text } from "react-native";
 
 import { fonts, useTheme } from "@/theme";
 
@@ -18,9 +20,12 @@ const TABS = [
 /** The tab's small glyph in a rounded square: filled navy when the tab is open. */
 function TabIcon({ glyph, focused }: { glyph: string; focused: boolean }) {
   const { palette } = useTheme();
+  const progress = useEntrance(290, Number(focused));
+  const scale = focused ? progress.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0.86, 1.12, 1] }) : 1;
   return (
-    <View
+    <Animated.View
       style={{
+        transform: [{ scale }],
         width: 24,
         height: 24,
         borderRadius: 7,
@@ -30,7 +35,7 @@ function TabIcon({ glyph, focused }: { glyph: string; focused: boolean }) {
       }}
     >
       <Text style={{ fontFamily: fonts.heading, fontSize: 14, lineHeight: 18, color: focused ? palette.onStrong : palette.inkSoft }}>{glyph}</Text>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -38,6 +43,8 @@ export default function TabsLayout() {
   const bottom = Math.max(10, useSafeAreaInsets().bottom);
   const { reduced } = useMotion();
   const { palette } = useTheme();
+  const { slug } = useSession();
+  if (!slug) return <Welcome />;
   return (
     <Tabs
       screenOptions={{

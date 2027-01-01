@@ -1,9 +1,11 @@
 // Building blocks for the tabs, styled after the interface mockups (see theme.ts).
 // Display only: every number and sentence comes from the server.
 import { router } from "expo-router";
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
+  Platform,
   KeyboardTypeOptions,
   Pressable,
   RefreshControl,
@@ -18,6 +20,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { FocusLine, useEntrance, useMotion, usePressScale } from "./motion";
 import { ApiError } from "./api";
 import { fmtDate, fmtDayParts } from "./format";
 import { useSession } from "./session";
@@ -64,7 +67,7 @@ export function Screen({ children, title, eyebrow, onRefresh, refreshing = false
           </View>
         </>
       ) : null}
-      <RunnerStrip linkToSettings={withBar} />
+      <RunnerStrip />
       {children}
     </ScrollView>
   );
@@ -95,20 +98,12 @@ export function IconButton({ label, glyph, onPress }: { label: string; glyph: st
   );
 }
 
-/** Who is selected and the demo-clock date, or a link to Settings when nobody is. */
-function RunnerStrip({ linkToSettings }: { linkToSettings: boolean }) {
+/** Current runner and training date. */
+function RunnerStrip() {
   const styles = useStyles();
   const { palette, type } = useTheme();
   const { runner, slug } = useSession();
-  if (!slug) {
-    if (!linkToSettings) return <Text style={type.small}>No runner selected</Text>;
-    return (
-      <Pressable accessibilityRole="link" onPress={() => router.navigate("/settings")} style={styles.strip}>
-        <View style={[styles.dot, { backgroundColor: palette.red }]} />
-        <Text style={styles.stripLink}>Pick or create a runner in Settings</Text>
-      </Pressable>
-    );
-  }
+  if (!slug) return null;
   return (
     <View style={styles.strip}>
       <View style={styles.runnerChip}>
@@ -322,13 +317,17 @@ export function Field({ label, value, onChangeText, kind = "text", unit, placeho
   const styles = useStyles();
   const { palette, type } = useTheme();
   const [focused, setFocused] = useState(false);
+  const active = focused && editable;
+  const accent = error ? palette.wineText : palette.focus;
   const kb: KeyboardTypeOptions = keyboardType ?? (kind === "integer" ? "number-pad" : kind === "decimal" ? "decimal-pad" : "default");
   return (
     <View style={styles.field}>
-      <Text style={type.label}>{label}</Text>
-      <View style={[styles.inputBox, focused && styles.inputFocus, !editable && styles.inputOff, !!error && styles.inputError]}>
+      <Text style={[type.label, active && { color: accent }]}>{label}</Text>
+      <View style={[styles.inputBox, active && styles.inputFocus, !editable && styles.inputOff, !!error && styles.inputError]}>
         <TextInput
-          style={styles.input}
+          style={[styles.input, Platform.OS === "web" && { outlineStyle: "solid", outlineWidth: 0 }]}
+          underlineColorAndroid="transparent"
+          cursorColor={accent}
           value={value}
           onChangeText={onChangeText}
           onFocus={() => setFocused(true)}
@@ -341,7 +340,8 @@ export function Field({ label, value, onChangeText, kind = "text", unit, placeho
           autoCorrect={false}
           accessibilityLabel={unit ? `${label} (${unit})` : label}
         />
-        {unit ? <Text style={styles.inputUnit}>{unit}</Text> : null}
+        {unit ? <Text style={[styles.inputUnit, active && { color: accent }]}>{unit}</Text> : null}
+        {active ? <FocusLine color={accent} /> : null}
       </View>
       {hint ? <Text style={type.small}>{hint}</Text> : null}
       {error ? <Text style={styles.fieldError}>{error}</Text> : null}
@@ -368,29 +368,61 @@ type ChoiceProps = {
   onChange: (code: string) => void;
 };
 
-/**
- * One choice from {code, name}[]. Up to four options: a segmented control (teal = selected).
- * More, or long names: wrapping chips, as the workout types in the Log Workout mockup.
- */
+// All segments share the same width. Measure one to account for track padding and screen size.
+const segmentGap = 5;
+
+function Selection({ width, index }: { width: number; index: number }) {
+  const styles = useStyles();
+  const { reduced } = useMotion();
+  const offset = index * (width + segmentGap);
+  const [position] = useState(() => new Animated.Value(offset));
+  useEffect(() => {
+    if (reduced) {
+      position.setValue(offset);
+      return;
+    }
+    const animation = Animated.spring(position, {
+      toValue: offset, speed: 28, bounciness: 4,
+      isInteraction: false, useNativeDriver: Platform.OS !== "web",
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [offset, position, reduced]);
+  return (
+    <Animated.View pointerEvents="none" style={[styles.segOn, {
+      position: "absolute", left: 4, top: 4, bottom: 4, width, borderRadius: 10, borderWidth: 1.5,
+      transform: [{ translateX: reduced ? offset : position }],
+    }]} />
+  );
+}
+
 export function Choice({ label, options, value, onChange }: ChoiceProps) {
   const styles = useStyles();
   const { type } = useTheme();
   const segmented = options.length <= 4 && options.every((o) => o.name.length <= 14);
+  const [width, setWidth] = useState(0);
+  const index = options.findIndex(o => o.code === value);
+  const pop = useEntrance(230, value ?? "");
+  const scale = pop.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.92, 1.06, 1] });
   return (
     <View style={styles.field}>
       {label ? <Text style={type.label}>{label}</Text> : null}
       <View style={segmented ? styles.segTrack : styles.chipRow}>
-        {options.map((o) => {
+        {segmented && width > 0 && index >= 0 && <Selection width={width} index={index} />}
+        {options.map((o, i) => {
           const on = o.code === value;
           return (
             <Pressable
               key={o.code}
+              onLayout={segmented && i === 0 ? e => setWidth(e.nativeEvent.layout.width) : undefined}
               onPress={() => onChange(o.code)}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
-              style={segmented ? [styles.seg, on && styles.segOn] : [styles.chip, on && styles.chipOn]}
+              style={segmented ? [styles.seg, on && !width && styles.segOn] : [styles.chip, on && styles.chipOn]}
             >
-              <Text style={[styles.segText, on && styles.segTextOn]}>{o.name}</Text>
+              <Animated.Text style={[styles.segText, on && styles.segTextOn, on && { transform: [{ scale }] }]}>
+                {o.name}
+              </Animated.Text>
             </Pressable>
           );
         })}
@@ -473,6 +505,7 @@ type ButtonProps = {
 export function PrimaryButton({ title, onPress, busy = false, disabled = false, secondary = false, arrow = false }: ButtonProps) {
   const styles = useStyles();
   const { palette } = useTheme();
+  const feedback = usePressScale();
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false); // set synchronously, so two taps in one frame still send one request
   const off = busy || pending || disabled;
@@ -490,16 +523,20 @@ export function PrimaryButton({ title, onPress, busy = false, disabled = false, 
   };
 
   return (
-    <Pressable
-      onPress={press}
-      disabled={off}
-      accessibilityRole="button"
-      accessibilityState={{ disabled: off, busy: busy || pending }}
-      style={({ pressed }) => [styles.button, secondary ? styles.buttonSecondary : styles.buttonMain, off && styles.buttonOff, pressed && !off && styles.pressed]}
-    >
-      {busy || pending ? <ActivityIndicator color={secondary ? palette.onTint : palette.white} /> : null}
-      <Text style={[styles.buttonText, secondary && styles.buttonTextSecondary]}>{arrow && !secondary ? `${title}  →` : title}</Text>
-    </Pressable>
+    <Animated.View style={{ transform: [{ scale: feedback.scale }] }}>
+      <Pressable
+        onPress={press}
+        onPressIn={feedback.onPressIn}
+        onPressOut={feedback.onPressOut}
+        disabled={off}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: off, busy: busy || pending }}
+        style={({ pressed }) => [styles.button, secondary ? styles.buttonSecondary : styles.buttonMain, off && styles.buttonOff, pressed && !off && { opacity: 0.9 }]}
+      >
+        {busy || pending ? <ActivityIndicator color={secondary ? palette.onTint : palette.white} /> : null}
+        <Text style={[styles.buttonText, secondary && styles.buttonTextSecondary]}>{arrow && !secondary ? `${title}  →` : title}</Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -627,7 +664,7 @@ const useStyles = makeStyles(({ palette, shadow, outline }) => ({
 
   field: { gap: 7 },
   inputBox: { flexDirection: "row", alignItems: "center", backgroundColor: palette.control, borderRadius: radius.control, borderWidth: 1.5, borderColor: palette.line, paddingHorizontal: 14 },
-  inputFocus: { borderColor: palette.strong },
+  inputFocus: { backgroundColor: palette.tint, borderColor: "transparent" },
   inputOff: { opacity: 0.6 },
   inputError: { borderColor: palette.wine },
   input: { flex: 1, minWidth: 0, paddingVertical: 12, fontFamily: fonts.bodySemi, fontSize: 16, color: palette.ink },
@@ -635,11 +672,11 @@ const useStyles = makeStyles(({ palette, shadow, outline }) => ({
   fieldError: { fontFamily: fonts.bodySemi, fontSize: 12.5, color: palette.wineText },
   row: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
 
-  segTrack: { flexDirection: "row", gap: 5, backgroundColor: palette.track, padding: 4, borderRadius: 14, ...outline },
+  segTrack: { flexDirection: "row", gap: segmentGap, backgroundColor: palette.track, padding: 4, borderRadius: 14, ...outline },
   seg: { flex: 1, minHeight: 44, borderRadius: 10, borderWidth: 1.5, borderColor: "transparent", alignItems: "center", justifyContent: "center", paddingHorizontal: 6, paddingVertical: 8 },
   segOn: { backgroundColor: palette.red, borderColor: palette.outlineColor },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { minHeight: 42, justifyContent: "center", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: palette.white, ...outline },
+  chip: { minHeight: 42, justifyContent: "center", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: palette.control, ...outline },
   chipOn: { backgroundColor: palette.red },
   segText: { fontFamily: fonts.heading, fontSize: 13.5, textAlign: "center", color: palette.inkSoft },
   segTextOn: { color: palette.white },

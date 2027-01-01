@@ -9,7 +9,7 @@ import { Card, Notice, PrimaryButton, Screen } from "@/ui";
 export default function HeatScreen() {
   const { slug, runner } = useSession();
   return (
-    <Screen eyebrow="Step 3 of 3 · Heat" title="Heat advice (optional)">
+    <Screen eyebrow="Last step" title="Heat advice (optional)">
       {slug ? (
         <Card title="Where do you run?">
           <Notice>Shows the heat for each run, slower paces when it is hot and a cooler time to start. It never changes your plan.</Notice>

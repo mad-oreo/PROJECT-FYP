@@ -1,14 +1,17 @@
+import { TimerField } from "@/TimerField";
+import { Expand, Reveal } from "@/motion";
 // Onboarding step 1, Predict: the profile form (Streamlit page 1) and the four predicted times.
 // The phone only collects the answers, sends them and shows what the server returns.
 // Lists (sex, course, injury, distances) and number limits come from GET /meta; the engine's
 // own message is shown when the server answers 400.
+import { FormSteps } from "@/FormSteps";
 import { router } from "expo-router";
 import React, { useRef, useState } from "react";
 import { ScrollViewInstance, Text, View } from "react-native";
 
 import { ApiError, getPrediction, postPrediction } from "@/api";
 import { fonts, makeStyles, radius, useTheme } from "@/theme";
-import { Card, Choice, ErrorNotice, Field, Loading, Notice, PrimaryButton, Row, Screen, Section, ServerDown } from "@/ui";
+import { Card, Choice, ErrorNotice, Field, Loading, Notice, PrimaryButton, Row, Screen, ServerDown } from "@/ui";
 import { useLoad } from "@/useLoad";
 import { useSession } from "@/session";
 import type { CodeName, Meta, Prediction, ProfileBody, RunnerProfile } from "@/types";
@@ -25,13 +28,17 @@ const NUM_FIELDS: Record<NumKey, { label: string; unit: string; kind: "integer" 
   age: { label: "Age", unit: "years", kind: "integer" },
   weight_kg: { label: "Weight", unit: "kg", kind: "decimal" },
   height_cm: { label: "Height", unit: "cm", kind: "decimal" },
-  weekly_km: { label: "Weekly running", unit: "km", kind: "decimal" },
+  weekly_km: { label: "Weekly running", help: "Add up a typical week. Three 5 km runs make 15 km.", unit: "km", kind: "decimal" },
   runs_per_week: { label: "Runs per week", unit: "runs", kind: "integer" },
-  long_run_km: { label: "Longest recent run", unit: "km", kind: "decimal" },
-  resting_hr: { label: "Resting heart rate", unit: "bpm", kind: "integer" },
+  long_run_km: { label: "Longest recent run", help: "Distance of a single run.", unit: "km", kind: "decimal" },
+  resting_hr: { label: "Resting heart rate", help: "Your pulse in beats per minute while resting. Check your watch for resting HR.", unit: "bpm", kind: "integer" },
   experience_months: { label: "Running experience", unit: "months", kind: "integer" },
 };
-const NUM_KEYS = Object.keys(NUM_FIELDS) as NumKey[];
+const PAGES: NumKey[][] = [
+  ["age", "weight_kg", "height_cm"],
+  ["weekly_km", "runs_per_week", "long_run_km", "experience_months"],
+  ["resting_hr"],
+];
 
 /** Blank text gives null, unreadable text NaN, otherwise the number (a comma counts as the decimal point). */
 function parseNum(text: string): number | null {
@@ -82,10 +89,10 @@ export default function PredictScreen() {
     body = <Loading />;
   } else {
     // A new runner or server remounts the form, so it never shows another runner's answers.
-    body = <PredictForm key={`${serverUrl}|${slug}`} slug={slug} meta={meta} saved={data} onPredicted={() => scroll.current?.scrollTo({ y: 0, animated: true })} />;
+    body = <PredictForm key={`${serverUrl}|${slug}`} slug={slug} meta={meta} saved={data} scrollTop={() => scroll.current?.scrollTo({ y: 0, animated: false })} />;
   }
   return (
-    <Screen eyebrow="Step 1 of 3 · Predict" title="Let's predict your race time" scrollRef={scroll}>
+    <Screen eyebrow="Race prediction" title="Let's predict your race time" scrollRef={scroll}>
       {body}
     </Screen>
   );
@@ -93,7 +100,7 @@ export default function PredictScreen() {
 
 // --- form ---------------------------------------------------------------------------------------
 
-function PredictForm({ slug, meta, saved, onPredicted }: { slug: string; meta: Meta; saved: Prediction; onPredicted: () => void }) {
+function PredictForm({ slug, meta, saved, scrollTop }: { slug: string; meta: Meta; saved: Prediction; scrollTop: () => void }) {
   const styles = useStyles();
   const { type } = useTheme();
   const { bump } = useSession();
@@ -117,6 +124,7 @@ function PredictForm({ slug, meta, saved, onPredicted }: { slug: string; meta: M
   const [pbH, setPbH] = useState(pb0 ? String(pb0.h) : "");
   const [pbM, setPbM] = useState(pb0 ? String(pb0.m) : "");
   const [pbS, setPbS] = useState(pb0 ? String(pb0.s) : "");
+  const [page, setPage] = useState(saved.available ? 3 : 0);
   const [tried, setTried] = useState(false);
   const [submitError, setSubmitError] = useState<ApiError | null>(null);
   const [result, setResult] = useState<Prediction>(saved);
@@ -131,19 +139,32 @@ function PredictForm({ slug, meta, saved, onPredicted }: { slug: string; meta: M
       ? limitHint(meta, "bmi", `Saved BMI: ${p.bmi.toFixed(1)} kg/m². Enter weight and height to recalculate.`)
       : limitHint(meta, "bmi", "Calculated automatically from weight and height.");
 
-  // Only "is this a number" is checked here; ranges are the server's call.
-  const bad = (text: string) => {
-    const v = parseNum(text);
-    return v === null || Number.isNaN(v);
+  const numError = (key: NumKey) => {
+    const v = parseNum(nums[key]);
+    if (v === null || !Number.isFinite(v)) return "Enter a number.";
+    if (NUM_FIELDS[key].kind === "integer" && !Number.isInteger(v)) return "Enter a whole number.";
+    const range = meta.input_limits[key];
+    if (range && (v < range[0] || v > range[1])) return "Enter a value from " + range[0] + " to " + range[1] + ".";
   };
-  const pbBad = (text: string) => Number.isNaN(parseNum(text));
-  const numError = (text: string) => (tried && bad(text) ? "Enter a number." : undefined);
-  const pbError = (text: string) => (tried && pbBad(text) ? "Enter a number." : undefined);
+  const pbBad = (text: string) => {
+    const v = parseNum(text);
+    return v !== null && (!Number.isInteger(v) || v < 0);
+  };
+  const invalidTime = hasPb && [pbH, pbM, pbS].every(t => !parseNum(t));
+
+  const go = (next: number) => {
+    setSubmitError(null);
+    setTried(false);
+    setPage(next);
+    scrollTop();
+  };
 
   const submit = async () => {
     setTried(true);
     setSubmitError(null);
-    if (NUM_KEYS.some((k) => bad(nums[k])) || (hasPb && [pbH, pbM, pbS].some(pbBad))) return;
+    if (PAGES[page].some(numError)) return;
+    if (page < 2) return go(page + 1);
+    if (hasPb && (invalidTime || [pbH, pbM, pbS].some(pbBad))) return;
     const num = (k: NumKey) => Number(parseNum(nums[k]));
     const req: ProfileBody = {
       age: num("age"),
@@ -172,8 +193,7 @@ function PredictForm({ slug, meta, saved, onPredicted }: { slug: string; meta: M
       const res = await postPrediction(slug, req);
       setResult(res);
       bump(); // Setup and the other tabs refetch
-      onPredicted();
-      router.replace("/onboarding/setup");
+      go(3);
     } catch (e) {
       setSubmitError(e instanceof ApiError ? e : new ApiError(0, String(e)));
     }
@@ -190,81 +210,82 @@ function PredictForm({ slug, meta, saved, onPredicted }: { slug: string; meta: M
         value={nums[k]}
         onChangeText={(t) => setNums({ ...nums, [k]: t })}
         hint={limitHint(meta, k, f.help)}
-        error={numError(nums[k])}
+        error={tried ? numError(k) : undefined}
       />
     );
   };
 
+  if (page === 3) {
+    return (
+      <>
+        <PredictionView result={result} />
+        <PrimaryButton title="Continue to plan setup" onPress={() => router.replace("/onboarding/setup")} arrow />
+        <PrimaryButton title="Edit my details" secondary onPress={() => go(0)} />
+      </>
+    );
+  }
+
   return (
-    <>
-      <Text style={type.bodySoft}>
-        Component 1 predicts your marathon time from 11 inputs. Riegel's formula then converts it to 5K, 10K and half-marathon times. A personal best
-        from a 5K, 10K or half marathon is first converted to a marathon time the same way.
-      </Text>
-
-      <PredictionView result={result} />
-      {result.available ? (
-        <>
-          <PrimaryButton title="Continue to plan setup" onPress={() => router.replace("/onboarding/setup")} arrow />
-          <Section title="Your details" aside="change and predict again" />
-        </>
-      ) : null}
-
-      <Card title="About you">
-        {num("age")}
-        <Row>
-          {num("weight_kg")}
-          {num("height_cm")}
-        </Row>
-        <View
-          style={styles.bmiBox}
-          accessible
-          accessibilityLabel={`BMI auto-calculated: ${liveBmi !== null ? `${liveBmi.toFixed(1)} kg per square metre` : "enter weight and height"}. ${bmiHint}`}
-        >
-          <View style={styles.bmiTop}>
-            <Text style={type.label}>BMI (auto-calculated)</Text>
-            <Text style={liveBmi !== null ? styles.bmiValue : styles.bmiPlaceholder}>
-              {liveBmi !== null ? `${liveBmi.toFixed(1)} kg/m²` : "Enter weight & height"}
-            </Text>
+    <Reveal replay={page} gap={14}>
+      <FormSteps page={page} names={["Your details", "Typical week", "Race background"]} />
+      {page === 0 ? (
+        <Card title="About you">
+          {num("age")}
+          <Row>
+            {num("weight_kg")}
+            {num("height_cm")}
+          </Row>
+          <View
+            style={styles.bmiBox}
+            accessible
+            accessibilityLabel={`BMI auto-calculated: ${liveBmi !== null ? `${liveBmi.toFixed(1)} kg per square metre` : "enter weight and height"}. ${bmiHint}`}
+          >
+            <View style={styles.bmiTop}>
+              <Text style={type.label}>Body mass index (BMI)</Text>
+              <Text style={liveBmi !== null ? styles.bmiValue : styles.bmiPlaceholder}>
+                {liveBmi !== null ? `${liveBmi.toFixed(1)} kg/m²` : "Enter weight & height"}
+              </Text>
+            </View>
+            <Text style={type.small}>{bmiHint}</Text>
           </View>
-          <Text style={type.small}>{bmiHint}</Text>
-        </View>
-        <Choice label="Sex" options={strings(meta.genders)} value={gender} onChange={setGender} />
-      </Card>
-
-      <Card title="Your running">
-        <Row>
+          <Choice label="Sex" options={strings(meta.genders)} value={gender} onChange={setGender} />
+        </Card>
+      ) : page === 1 ? (
+        <Card title="Your running">
           {num("weekly_km")}
           {num("runs_per_week")}
-        </Row>
-        <Row>
           {num("long_run_km")}
-          {num("resting_hr")}
-        </Row>
-        {num("experience_months")}
-        <Choice label="Race course" options={strings(meta.courses)} value={course} onChange={setCourse} />
-        <Choice label="Injury history" options={strings(meta.injuries)} value={injury} onChange={setInjury} />
-      </Card>
-
-      <Card title="Personal best" aside="optional">
-        <Choice label="Distance" options={pbOptions} value={pbDist} onChange={setPbDist} />
-        <Text style={type.small}>Your best race time at any of the four distances. Pick None if you have not raced.</Text>
-        {hasPb ? (
-          <Row>
-            <Field label="Hours" unit="h" kind="integer" value={pbH} onChangeText={setPbH} error={pbError(pbH)} />
-            <Field label="Minutes" unit="min" kind="integer" value={pbM} onChangeText={setPbM} error={pbError(pbM)} />
-            <Field label="Seconds" unit="s" kind="integer" value={pbS} onChangeText={setPbS} error={pbError(pbS)} />
-          </Row>
-        ) : null}
-      </Card>
-
-      {tried && (NUM_KEYS.some((k) => bad(nums[k])) || (hasPb && [pbH, pbM, pbS].some(pbBad))) ? (
-        <Notice kind="warning">Fill in every field with a number first.</Notice>
-      ) : null}
+          {num("experience_months")}
+        </Card>
+      ) : (
+        <>
+          <Card title="Your running history">
+            {num("resting_hr")}
+            <Choice label="Race course" options={strings(meta.courses)} value={course} onChange={setCourse} />
+            <Text style={type.small}>Choose the terrain closest to your race route.</Text>
+            <Choice label="Injury history" options={strings(meta.injuries)} value={injury} onChange={setInjury} />
+          </Card>
+          <Card title="Personal best" aside="optional">
+            <Choice label="Distance" options={pbOptions} value={pbDist} onChange={setPbDist} />
+            <Text style={type.small}>Your best race time at any of the four distances. Pick None if you have not raced.</Text>
+            <Expand open={hasPb}>
+              <TimerField label="Finish time" value={[pbH, pbM, pbS].join(":")}
+                onChange={time => {
+                  const [hours, minutes, seconds] = time.split(":");
+                  setPbH(hours);
+                  setPbM(minutes);
+                  setPbS(seconds);
+                }} />
+            </Expand>
+          </Card>
+          {tried && invalidTime ? <Notice kind="warning">Enter a finish time or choose None.</Notice> : null}
+        </>
+      )}
       {submitError ? submitError.status === 0 ? <ServerDown onRetry={submit} /> : <Notice kind="error">{submitError.message}</Notice> : null}
-      <PrimaryButton title={result.available ? "Predict again" : "Predict my race time"} onPress={submit} arrow />
-      <Text style={type.small}>{meta.notice}</Text>
-    </>
+      <PrimaryButton title={page < 2 ? "Next" : result.available ? "Predict again" : "Predict my race time"} onPress={submit} arrow />
+      {page > 0 ? <PrimaryButton secondary title="Back" onPress={() => go(page - 1)} /> : null}
+      {page === 2 ? <Text style={type.small}>{meta.notice}</Text> : null}
+    </Reveal>
   );
 }
 

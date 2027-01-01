@@ -10,6 +10,7 @@ import {
   ScrollView,
   ScrollViewInstance,
   Text,
+  Platform,
   TextInput,
   View,
 } from "react-native";
@@ -236,7 +237,8 @@ export function Field({ label, value, onChangeText, kind = "text", unit, placeho
       <Text style={type.label}>{label}</Text>
       <View style={[s.inputBox, focused && s.inputFocus, !!error && s.inputError]}>
         <TextInput
-          style={s.input}
+          style={[s.input, Platform.OS === "web" && { outlineStyle: "solid", outlineWidth: 0 }]}
+          underlineColorAndroid="transparent"
           value={value}
           onChangeText={onChangeText}
           onFocus={() => setFocused(true)}

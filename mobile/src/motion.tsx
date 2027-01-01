@@ -107,3 +107,68 @@ export function RunSaved() {
     </View>
   );
 }
+
+// Keep interactive feedback local so typing never restarts an entrance animation.
+export function FocusLine({ color }: { color: string }) {
+  const reveal = useEntrance(190);
+  return (
+    <Animated.View pointerEvents="none" style={{
+      position: "absolute", left: 10, right: 10, bottom: 0, height: 3, borderRadius: 2,
+      backgroundColor: color, transform: [{ scaleX: reveal }],
+    }} />
+  );
+}
+
+export function usePressScale() {
+  const { reduced } = useMotion();
+  const [scale] = useState(() => new Animated.Value(1));
+  const animate = (down: boolean) => {
+    if (reduced) return;
+    Animated.spring(scale, {
+      toValue: down ? 0.97 : 1, speed: down ? 42 : 25, bounciness: down ? 0 : 6,
+      isInteraction: false, useNativeDriver: Platform.OS !== "web",
+    }).start();
+  };
+  return { scale: reduced ? 1 : scale, onPressIn: () => animate(true), onPressOut: () => animate(false) };
+}
+
+export function Reveal({ children, replay, gap = 0 }: { children: React.ReactNode; replay: string | number; gap?: number }) {
+  const progress = useEntrance(240, replay);
+  return (
+    <Animated.View style={{
+      gap,
+      opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }),
+      transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }],
+    }}>
+      {children}
+    </Animated.View>
+  );
+}
+
+// Measure the content so expanded fields also fit large text and wrapped hints.
+export function Expand({ open, children }: { open: boolean; children: React.ReactNode }) {
+  const { reduced } = useMotion();
+  const [height, setHeight] = useState(0);
+  const [progress] = useState(() => new Animated.Value(open ? 1 : 0));
+  const [closing, setClosing] = useState(open);
+  useEffect(() => {
+    const animation = Animated.timing(progress, {
+      toValue: open ? 1 : 0, duration: reduced ? 0 : open ? 260 : 180,
+      easing: Easing.out(Easing.cubic), useNativeDriver: false, isInteraction: false,
+    });
+    animation.start(({ finished }) => { if (finished) setClosing(open); });
+    return () => animation.stop();
+  }, [open, progress, reduced]);
+
+  if (reduced) return open ? <>{children}</> : null;
+  if (!open && !closing) return null;
+  return (
+    <Animated.View style={{ overflow: "hidden", height: Animated.multiply(progress, height), opacity: progress }}
+      pointerEvents={open ? "auto" : "none"} accessibilityElementsHidden={!open} importantForAccessibility={open ? "auto" : "no-hide-descendants"}>
+      <View style={{ position: "absolute", top: 0, left: 0, right: 0 }}
+        onLayout={e => setHeight(e.nativeEvent.layout.height)}>
+        {children}
+      </View>
+    </Animated.View>
+  );
+}

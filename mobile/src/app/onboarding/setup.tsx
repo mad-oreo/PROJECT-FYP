@@ -1,13 +1,17 @@
+import { TimerField } from "@/TimerField";
+import { Reveal } from "@/motion";
 // Onboarding step 2, Setup: the plan form (Streamlit page 2). The phone sends the answers and shows the
 // server's reply; every check and every rule is the engine's. Defaults come from GET /setup
 // (the saved prediction) and GET /meta.
 import { router } from "expo-router";
-import React, { useState } from "react";
-import { Text } from "react-native";
+import { CalendarField } from "@/CalendarField";
+import { FormSteps } from "@/FormSteps";
+import React, { useRef, useState } from "react";
+import { ScrollViewInstance, Text } from "react-native";
 
 import { ApiError, getSetup, postPlan } from "@/api";
 import { useTheme } from "@/theme";
-import { Card, Choice, ErrorNotice, Field, Loading, Notice, PrimaryButton, Row, Scale, Screen, ServerDown, StepFirst, ToggleRow } from "@/ui";
+import { Card, Choice, ErrorNotice, Field, Loading, Notice, PrimaryButton, Scale, Screen, ServerDown, StepFirst, ToggleRow } from "@/ui";
 import { useLoad } from "@/useLoad";
 import { useSession } from "@/session";
 import type { CodeName, Meta, PlanBody, PlanBuildResult, SetupDefaults } from "@/types";
@@ -31,6 +35,7 @@ export default function SetupScreen() {
   const { slug, serverUrl, meta, metaError, reloadMeta } = useSession();
   const { data, error, reload } = useLoad(getSetup);
 
+  const scroll = useRef<ScrollViewInstance>(null);
   let body: React.ReactNode;
   if (!slug) {
     body = <Notice>Pick or create a runner in Settings to start.</Notice>;
@@ -49,10 +54,10 @@ export default function SetupScreen() {
   } else {
     // A new runner, server or set of defaults (a new prediction) remounts the form with fresh defaults.
     const formKey = [serverUrl, slug, data.easy_pace_hint, data.start_date, data.race_date, data.current_weekly_km].join("|");
-    body = <SetupForm key={formKey} slug={slug} meta={meta} defaults={data} />;
+    body = <SetupForm scrollTop={() => scroll.current?.scrollTo({ y: 0, animated: false })} key={formKey} slug={slug} meta={meta} defaults={data} />;
   }
   return (
-    <Screen eyebrow="Step 2 of 3 · Setup" title="Set up your plan">
+    <Screen scrollRef={scroll} eyebrow="Training plan" title="Set up your plan">
       {body}
     </Screen>
   );
@@ -60,9 +65,10 @@ export default function SetupScreen() {
 
 // --- form ---------------------------------------------------------------------------------------
 
-function SetupForm({ slug, meta, defaults }: { slug: string; meta: Meta; defaults: SetupDefaults }) {
+function SetupForm({ slug, meta, defaults, scrollTop }: { scrollTop: () => void; slug: string; meta: Meta; defaults: SetupDefaults }) {
   const { type } = useTheme();
   const { bump } = useSession();
+  const [page, setPage] = useState(0);
   const [target, setTarget] = useState(DEFAULT_TARGET_CODE);
   const [easy, setEasy] = useState(defaults.easy_pace_hint);
   const [start, setStart] = useState(defaults.start_date);
@@ -82,19 +88,31 @@ function SetupForm({ slug, meta, defaults }: { slug: string; meta: Meta; default
     ...meta.weekdays.map((d, i) => ({ code: String(i), name: d })),
   ];
 
-  // Only "is this a number" is checked here; ranges, dates and paces are the server's call.
   const kmNum = parseNum(km);
   const hrNum = parseNum(maxHr);
-  const kmBad = kmNum === null || Number.isNaN(kmNum);
-  const hrBad = hrNum !== null && Number.isNaN(hrNum);
   const kmLimit = meta.input_limits.weekly_km;
   const hrLimit = meta.input_limits.max_hr;
+  const kmBad = kmNum === null || !Number.isFinite(kmNum) || (kmLimit && (kmNum < kmLimit[0] || kmNum > kmLimit[1]));
+  const hrBad = hrNum !== null && (!Number.isInteger(hrNum) || (hrLimit && (hrNum < hrLimit[0] || hrNum > hrLimit[1])));
+  const paceBad = !/^\d+:[0-5]\d$/.test(easy.trim()) || !/[1-9]/.test(easy);
+  const datesBad = !start || !race || race <= start;
   const blocked = defaults.has_logs && !replace;
+
+  const go = (next: number) => {
+    setPage(next);
+    setSubmitError(null);
+    setOutcome(null);
+    setTried(false);
+    setReplace(false);
+    scrollTop();
+  };
 
   const submit = async () => {
     setTried(true);
     setSubmitError(null);
-    if (kmBad || hrBad) return;
+    if (page === 0) return datesBad ? undefined : go(1);
+    if (kmBad || hrBad || paceBad) return;
+    if (page === 1) return go(2);
     const req: PlanBody = {
       target_distance: target,
       easy_pace: easy.trim(),
@@ -110,6 +128,7 @@ function SetupForm({ slug, meta, defaults }: { slug: string; meta: Meta; default
     try {
       const res = await postPlan(slug, req);
       setOutcome(res);
+      scrollTop();
       if (res.built) {
         setReplace(false);
         bump(); // Today, Plan, Log and Adapt refetch
@@ -122,27 +141,22 @@ function SetupForm({ slug, meta, defaults }: { slug: string; meta: Meta; default
     }
   };
 
+  if (outcome?.built) return <Outcome outcome={outcome} />;
   return (
-    <>
-      {defaults.has_logs && defaults.replace_warning ? <Notice kind="warning">{defaults.replace_warning}</Notice> : null}
-      <Card title="Your race">
-        <Choice label="Target race" options={meta.distances} value={target} onChange={setTarget} />
-        <Row>
-          <Field label="Plan start" value={start} onChangeText={setStart} placeholder="YYYY-MM-DD" />
-          <Field label="Race date" value={race} onChangeText={setRace} placeholder="YYYY-MM-DD" />
-        </Row>
-      </Card>
-
-      <Card title="Your running">
-        <Field
-          label="Easy (conversational) pace"
-          unit="min/km"
-          value={easy}
-          onChangeText={setEasy}
-          placeholder="m:ss"
-          hint="Pre-filled from your predicted marathon pace. Replace it with the pace of your own easy runs."
-        />
-        <Row>
+    <Reveal replay={page} gap={14}>
+      <FormSteps page={page} names={["Race dates", "Training preferences", "Recovery check"]} />
+      {outcome ? <Outcome outcome={outcome} /> : null}
+      {page === 0 ? (
+        <Card title="Your race">
+          <Choice label="Target race" options={meta.distances} value={target} onChange={setTarget} />
+          <CalendarField label="Plan start" value={start} onChange={setStart} />
+          <CalendarField label="Race date" value={race} onChange={setRace} />
+          {datesBad ? <Notice kind="warning">Choose a race date after your plan starts.</Notice> : null}
+        </Card>
+      ) : page === 1 ? (
+        <Card title="Your running">
+          <TimerField label="Easy pace per kilometre" mode="pace" value={easy} onChange={setEasy}
+            error={tried && paceBad ? "Enter a pace greater than zero." : undefined} hint="Choose a pace where you can talk comfortably. For example, 7 minutes and 30 seconds per kilometre." />
           <Field
             label="Weekly running"
             unit="km"
@@ -150,7 +164,7 @@ function SetupForm({ slug, meta, defaults }: { slug: string; meta: Meta; default
             value={km}
             onChangeText={setKm}
             hint={kmLimit ? `Allowed: ${kmLimit[0]} to ${kmLimit[1]}.` : undefined}
-            error={tried && kmBad ? "Enter a number." : undefined}
+            error={tried && kmBad ? "Check your weekly distance." : undefined}
           />
           <Field
             label="Max heart rate"
@@ -159,28 +173,30 @@ function SetupForm({ slug, meta, defaults }: { slug: string; meta: Meta; default
             value={maxHr}
             onChangeText={setMaxHr}
             placeholder="optional"
-            hint={`Leave blank if unknown.${hrLimit ? ` Allowed: ${hrLimit[0]} to ${hrLimit[1]}.` : ""}`}
-            error={tried && hrBad ? "Enter a number or leave it blank." : undefined}
+            hint={`Highest beats per minute during exercise. Leave blank if unknown.${hrLimit ? ` Allowed: ${hrLimit[0]} to ${hrLimit[1]}.` : ""}`}
+            error={tried && hrBad ? "Check the range or leave this blank." : undefined}
           />
-        </Row>
-        <Choice label="Long-run day" options={dayOptions} value={longDay} onChange={setLongDay} />
-        <Text style={type.small}>Default: the long run is on the same weekday as your race.</Text>
-        <ToggleRow label="I am injured or in pain right now" value={injured} onValueChange={setInjured} />
-      </Card>
-
-      <Card title="How has your week been?">
-        {meta.recovery_questions.map((q, i) => (
-          <Scale key={q} label={q} value={answers[i]} onChange={(n) => setAnswers(answers.map((a, j) => (j === i ? n : a)))} />
-        ))}
-      </Card>
-
-      {defaults.has_logs ? (
-        <Card>
-          <ToggleRow label="Yes, replace my current plan" value={replace} onValueChange={setReplace} />
-          {blocked ? <Text style={type.small}>Turn on "Yes, replace my current plan" to build a new one.</Text> : null}
+          <Choice label="Long-run day" options={dayOptions} value={longDay} onChange={setLongDay} />
+          <Text style={type.small}>Choose the day you have the most time for your longest run each week.</Text>
+          <ToggleRow label="I am injured or in pain right now" value={injured} onValueChange={setInjured} />
         </Card>
-      ) : null}
+      ) : (
+        <>
+          <Card title="How has your week been?">
+            {meta.recovery_questions.map((q, i) => (
+              <Scale key={q} label={q} value={answers[i]} onChange={(n) => setAnswers(answers.map((a, j) => (j === i ? n : a)))} />
+            ))}
+          </Card>
 
+          {defaults.has_logs && defaults.replace_warning ? <Notice kind="warning">{defaults.replace_warning}</Notice> : null}
+          {defaults.has_logs ? (
+            <Card>
+              <ToggleRow label="Yes, replace my current plan" value={replace} onValueChange={setReplace} />
+              {blocked ? <Text style={type.small}>Confirm above to replace your plan.</Text> : null}
+            </Card>
+          ) : null}
+        </>
+      )}
       {submitError ? (
         submitError.status === 0 ? (
           <ServerDown onRetry={submit} />
@@ -189,19 +205,18 @@ function SetupForm({ slug, meta, defaults }: { slug: string; meta: Meta; default
           <Notice kind={submitError.status === 409 ? "warning" : "error"}>{submitError.message}</Notice>
         )
       ) : null}
-      <PrimaryButton title="Build my training plan" onPress={submit} disabled={blocked} arrow />
+      <PrimaryButton title={page < 2 ? "Next" : "Build my training plan"} onPress={submit} disabled={page === 2 && blocked} arrow />
 
-      {outcome ? <Outcome outcome={outcome} /> : null}
-    </>
+      {page > 0 ? <PrimaryButton title="Back" secondary onPress={() => go(page - 1)} /> : null}
+    </Reveal>
   );
 }
 
 function Outcome({ outcome }: { outcome: PlanBuildResult }) {
   if (outcome.built) {
-    const cap = outcome.capacity ? `, capacity ${outcome.capacity}${outcome.c_rule ? ` (${outcome.c_rule})` : ""}` : "";
     return (
       <>
-        <Notice kind="success">{`Plan built: ${outcome.weeks} weeks${cap}.`}</Notice>
+        <Notice kind="success">{`Your ${outcome.weeks}-week plan is ready.`}</Notice>
         {outcome.warnings.map((m) => (
           <Notice key={`w-${m.code}-${m.message}`} kind="warning">
             {m.message}

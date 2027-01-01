@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ApiError, putHeat } from "@/api";
 import { useSession } from "@/session";
+import { TimerField } from "@/TimerField";
 import type { RunnerView } from "@/types";
 import { Choice, Field, Notice, PrimaryButton } from "@/ui";
 
@@ -63,7 +64,7 @@ export function HeatForm({ slug, initialCity, initialTime, onSaved, saveTitle = 
         placeholder="Type a city name"
         hint="Choose a city above or type another one. Heat advice uses hourly weather estimates for your run time."
       />
-      <Field label="Usual start time (MYT)" value={time} onChangeText={setTime} placeholder="HH:MM" hint="Use 24-hour time, for example 06:30." />
+      <TimerField label="Usual start time (24-hour, MYT)" mode="clock" value={time} onChange={setTime} />
       {error ? <Notice kind="warning">{error}</Notice> : null}
       {saved ? <Notice kind="success">{saved}</Notice> : null}
       <PrimaryButton title={saveTitle} onPress={save} disabled={city.trim().length === 0} secondary={secondary} />

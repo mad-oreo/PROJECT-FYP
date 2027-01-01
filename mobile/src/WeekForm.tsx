@@ -1,3 +1,5 @@
+import { RunDuration } from "@/TimerField";
+import { CalendarField } from "@/CalendarField";
 // The whole-week log form: log the week, check in, and (when the plan is paused) resume or submit a rest week
 // (Streamlit page 4). A component, not a screen: the Log tab draws the Screen around it. The server decides everything: which week is next, what the presets contain,
 // whether a log is valid, what Component 3 does with it. The phone sends what the runner typed and
@@ -51,7 +53,12 @@ export type WeekFormProps = {
   prefillSaved?: boolean;
 };
 
-export function WeekForm({ onSubmitted, prefillSaved = false }: WeekFormProps) {
+export function WeekForm(props: WeekFormProps) {
+  const { slug, serverUrl } = useSession();
+  return <RunnerWeek key={[serverUrl, slug].join("|")} {...props} />;
+}
+
+function RunnerWeek({ onSubmitted, prefillSaved = false }: WeekFormProps) {
   const { slug, serverUrl, meta, metaError, reloadMeta, bump } = useSession();
   const { data, error, loading, reload } = useLoad(getWeek);
   const key = `${serverUrl}|${slug ?? ""}`;
@@ -62,11 +69,6 @@ export function WeekForm({ onSubmitted, prefillSaved = false }: WeekFormProps) {
   useEffect(() => {
     latest.current = data;
   });
-  useEffect(() => {
-    // Another runner or server: the cards of the last submit belong to the old one and must not come back.
-    setSubmitted(null);
-    setFresh(null);
-  }, [key]);
 
   /** After a POST: show the server's new week at once (no second submit of the old refs), then refetch. */
   const accept = (week: WeekView, records: RecordView[] | null) => {
@@ -164,10 +166,10 @@ export function CheckIn({ meta, answers, setAnswers }: { meta: Meta; answers: nu
 
 // --- active week --------------------------------------------------------------------------------
 
-type Row = { ref: string; done: boolean; minutes: string; rpe: string; km: string };
+type RunRow = { ref: string; done: boolean; minutes: string; rpe: string; km: string };
 
 /** One row per planned session, filled from a preset (looked up by ref). "Enter it myself" = as_planned, nothing done. */
-function rowsFor(view: WeekView, code: string, prefillSaved = false): Row[] {
+function rowsFor(view: WeekView, code: string, prefillSaved = false): RunRow[] {
   const manual = code === MANUAL_CODE;
   const byRef = new Map<string, Entry>((view.presets[manual ? MANUAL_PRESET : code] ?? []).map((e) => [e.ref, e]));
   return view.sessions.map((s) => {
@@ -194,7 +196,7 @@ function ActiveForm({ slug, meta, view, onSubmitted, onStale, reloading, prefill
   const { palette, type } = useTheme();
   const week = view.week;
   const [preset, setPreset] = useState(MANUAL_CODE);
-  const [rows, setRows] = useState<Row[]>(() => rowsFor(view, MANUAL_CODE, prefillSaved));
+  const [rows, setRows] = useState<RunRow[]>(() => rowsFor(view, MANUAL_CODE, prefillSaved));
   const [extraOn, setExtraOn] = useState(false);
   const [exDate, setExDate] = useState(week ? week.start_date : "");
   const [exMin, setExMin] = useState("");
@@ -210,10 +212,10 @@ function ActiveForm({ slug, meta, view, onSubmitted, onStale, reloading, prefill
     setPreset(code);
     setRows(rowsFor(view, code, prefillSaved));
   };
-  const setRow = (i: number, patch: Partial<Row>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const setRow = (i: number, patch: Partial<RunRow>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
   // Only "is this a number" is checked here; ranges, dates and what is allowed are the server's call.
-  const rowBad = (r: Row) => r.done && [r.minutes, r.rpe, r.km].some((t) => isBad(parseNum(t)));
+  const rowBad = (r: RunRow) => r.done && [r.minutes, r.rpe, r.km].some((t) => isBad(parseNum(t)));
   const extraNum = (t: string) => parseNum(t);
   const extraBad = extraOn && [exMin, exRpe, exKm].some((t) => extraNum(t) === null || isBad(extraNum(t)));
   const blocked = rows.some(rowBad) || extraBad;
@@ -299,11 +301,13 @@ function ActiveForm({ slug, meta, view, onSubmitted, onStale, reloading, prefill
             }
           >
             {r.done ? (
-              <Row>
-                <Field label="Minutes" unit="min" kind="decimal" value={r.minutes} onChangeText={(t) => setRow(i, { minutes: t })} error={bad && isBad(parseNum(r.minutes)) ? "Enter a number." : undefined} />
-                <Field label="RPE" kind="integer" value={r.rpe} onChangeText={(t) => setRow(i, { rpe: t })} error={bad && isBad(parseNum(r.rpe)) ? "Enter a number." : undefined} />
-                <Field label="Distance" unit="km" kind="decimal" value={r.km} onChangeText={(t) => setRow(i, { km: t })} error={bad && isBad(parseNum(r.km)) ? "Enter a number." : undefined} />
-              </Row>
+              <>
+                <RunDuration value={r.minutes} onChange={(t) => setRow(i, { minutes: t })} error={bad && isBad(parseNum(r.minutes)) ? "Check your duration." : undefined} />
+                <Row>
+                  <Field label="RPE" kind="integer" value={r.rpe} onChangeText={(t) => setRow(i, { rpe: t })} error={bad && isBad(parseNum(r.rpe)) ? "Enter a number." : undefined} />
+                  <Field label="Distance" unit="km" kind="decimal" value={r.km} onChangeText={(t) => setRow(i, { km: t })} error={bad && isBad(parseNum(r.km)) ? "Enter a number." : undefined} />
+                </Row>
+              </>
             ) : null}
           </SessionCard>
         );
@@ -313,9 +317,9 @@ function ActiveForm({ slug, meta, view, onSubmitted, onStale, reloading, prefill
         <ToggleRow label="Add an extra run that was not in the plan" value={extraOn} onValueChange={setExtraOn} />
         {extraOn ? (
           <>
-            <Field label="Date" value={exDate} onChangeText={setExDate} placeholder="YYYY-MM-DD" />
+            <CalendarField label="Date" value={exDate} onChange={setExDate} min={week?.start_date} max={week?.end_date} />
+            <RunDuration value={exMin} onChange={setExMin} error={tried && (extraNum(exMin) === null || isBad(extraNum(exMin))) ? "Check your duration." : undefined} />
             <Row>
-              <Field label="Minutes" unit="min" kind="decimal" value={exMin} onChangeText={setExMin} error={tried && (extraNum(exMin) === null || isBad(extraNum(exMin))) ? "Enter a number." : undefined} />
               <Field label="RPE" kind="integer" value={exRpe} onChangeText={setExRpe} error={tried && (extraNum(exRpe) === null || isBad(extraNum(exRpe))) ? "Enter a number." : undefined} />
               <Field label="Distance" unit="km" kind="decimal" value={exKm} onChangeText={setExKm} error={tried && (extraNum(exKm) === null || isBad(extraNum(exKm))) ? "Enter a number." : undefined} />
             </Row>

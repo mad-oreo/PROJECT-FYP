@@ -1,3 +1,5 @@
+import { CalendarField } from "@/CalendarField";
+import { RunDuration, TimerField } from "@/TimerField";
 // Day mode of the Log tab: pick a day of this week, say whether you ran it, save it. Each save goes straight into
 // the runner's logs (POST /day). The week closes with the check-in at the bottom (POST /close-week), which keeps the
 // saved runs as they are. The server checks every value; this file only shows the reply.
@@ -13,7 +15,7 @@ import { useSession } from "@/session";
 import { fonts, makeStyles, useTheme } from "@/theme";
 import type { CodeName, DayBody, DayCell, LogWeather, Meta, RecordView, SavedLog, TodayView, WeekSession } from "@/types";
 import { CheckIn, PAIN_TEXT } from "@/WeekForm";
-import { Card, ErrorNotice, Field, Loading, Notice, PrimaryButton, Row, StepFirst, ToggleRow, ZonePill, Choice } from "@/ui";
+import { Card, ErrorNotice, Field, Loading, Notice, PrimaryButton, StepFirst, ToggleRow, ZonePill, Choice } from "@/ui";
 import { useLoad } from "@/useLoad";
 
 const YES_NO: CodeName[] = [
@@ -131,11 +133,9 @@ function RunForm({ slug, session, dow, onSaved }: RunFormProps) {
       <Choice label="Did you run it?" options={YES_NO} value={ran ? "yes" : "no"} onChange={(c) => setRan(c === "yes")} />
       {ran ? (
         <>
-          <Row>
-            <Field label="Minutes" kind="decimal" unit="min" value={minutes} onChangeText={setMinutes} error={tried && badMin ? "Enter a number" : undefined} />
-            <Field label="Distance" kind="decimal" unit="km" value={km} onChangeText={setKm} error={tried && badKm ? "Enter a number" : undefined} />
-          </Row>
-          <Field label="Start time (optional)" value={start} onChangeText={setStart} placeholder="06:30" hint="24-hour, like 06:30." error={tried && badTime ? "Use HH:MM, for example 06:30" : undefined} />
+          <RunDuration value={minutes} onChange={setMinutes} error={tried && badMin ? "Check your duration." : undefined} />
+          <Field label="Distance" kind="decimal" unit="km" value={km} onChangeText={setKm} error={tried && badKm ? "Enter a number" : undefined} />
+          <TimerField label="Start time (optional, 24-hour)" mode="clock" clearable value={start} onChange={setStart} />
           <RpePicker value={rpe} onChange={setRpe} range={session.rpe_range} />
           <ToggleRow label="Treadmill (indoors)" value={indoor} onValueChange={setIndoor} />
         </>
@@ -163,7 +163,6 @@ function ExtraForm({ slug, days, today, onSaved }: { slug: string; days: DayCell
   const badMin = isBad(parseNum(minutes));
   const badKm = isBad(parseNum(km));
   const badTime = start.trim() !== "" && !TIME_FORMAT.test(start.trim());
-  const chips: CodeName[] = options.map((d) => ({ code: d.date, name: `${d.dow} ${fmtDayParts(d.date).day}` }));
 
   const save = async () => {
     setTried(true);
@@ -179,12 +178,10 @@ function ExtraForm({ slug, days, today, onSaved }: { slug: string; days: DayCell
 
   return (
     <Card title="Extra run">
-      <Choice label="Which day?" options={chips} value={date} onChange={setDate} />
-      <Row>
-        <Field label="Minutes" kind="decimal" unit="min" value={minutes} onChangeText={setMinutes} error={tried && badMin ? "Enter a number" : undefined} />
-        <Field label="Distance" kind="decimal" unit="km" value={km} onChangeText={setKm} error={tried && badKm ? "Enter a number" : undefined} />
-      </Row>
-      <Field label="Start time (optional)" value={start} onChangeText={setStart} placeholder="06:30" hint="24-hour, like 06:30." error={tried && badTime ? "Use HH:MM, for example 06:30" : undefined} />
+      <CalendarField label="Run date" value={date} onChange={setDate} min={options[0]?.date ?? today} max={options[options.length - 1]?.date ?? today} />
+      <RunDuration value={minutes} onChange={setMinutes} error={tried && badMin ? "Check your duration." : undefined} />
+      <Field label="Distance" kind="decimal" unit="km" value={km} onChangeText={setKm} error={tried && badKm ? "Enter a number" : undefined} />
+      <TimerField label="Start time (optional, 24-hour)" mode="clock" clearable value={start} onChange={setStart} />
       <RpePicker value={rpe} onChange={setRpe} range={null} />
       <ToggleRow label="Treadmill (indoors)" value={indoor} onValueChange={setIndoor} />
       {error ? <Notice kind="warning">{error.message}</Notice> : null}

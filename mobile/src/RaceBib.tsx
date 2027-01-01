@@ -1,3 +1,4 @@
+import { TimerField } from "@/TimerField";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { useEffect, useState } from "react";
 import { Animated, Pressable, Text, View } from "react-native";
@@ -7,7 +8,7 @@ import { useEntrance } from "./motion";
 import { useSession } from "./session";
 import { fonts, makeStyles, radius, useTheme } from "./theme";
 import type { PredictedTime } from "./types";
-import { Card, Field, Notice, PrimaryButton, Row, TripleStripe } from "./ui";
+import { Card, Notice, PrimaryButton, TripleStripe } from "./ui";
 
 function FlipClock({ seconds }: { seconds: number }) {
   const styles = useStyles();
@@ -109,12 +110,8 @@ function Bib({ storageKey, race, editable }: { storageKey: string; race: Predict
       </View>
       {editable && ready && (draft ? (
         <Card title={race.name + " goal"}>
-          <Row>
-            {["Hours", "Minutes", "Seconds"].map((label, i) => (
-              <Field key={label} label={label} kind="integer" value={draft[i]} editable={!busy}
-                onChangeText={(v) => { setError(""); setDraft(draft.map((old, j) => i === j ? v : old)); }} />
-            ))}
-          </Row>
+          <TimerField label="Goal time" value={draft.join(":")} editable={!busy}
+            onChange={time => { setError(""); setDraft(time.split(":")); }} />
           <Text style={type.small}>Saved on this device for this runner and distance. Your prediction and training paces stay the same.</Text>
           {error ? <Notice kind="warning">{error}</Notice> : null}
           <PrimaryButton title="Save goal" busy={busy} onPress={save} />

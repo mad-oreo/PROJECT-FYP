@@ -25,6 +25,7 @@ const lightPalette = {
   faint: "#8D99B5", // decoration only, never body text
   line: "#D9E1F0", // dividers
   track: "#DCE7F8", // segmented-control track (pale blue)
+  focus: "#2359B4",
   control: "#FFFFFF", // inputs
 
   strong: "#0E1E45", // key numbers, links, the open tab, "on" switches
@@ -79,6 +80,7 @@ const darkPalette: Palette = {
   faint: "#6F7DA6",
   line: "#2A3A6B",
   track: "#1B2A5C",
+  focus: "#96C1FF",
   control: "#0E1A3D",
 
   strong: "#7FA5DE",

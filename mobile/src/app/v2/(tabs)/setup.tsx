@@ -1,3 +1,5 @@
+import { TimerField } from "@/TimerField";
+import { CalendarField } from "@/CalendarField";
 // Step 2, Set up (timing-sheet layout). Same data and requests as the classic Setup tab
 // (src/app/(tabs)/setup.tsx): every check and every rule is the engine's.
 import { router } from "expo-router";
@@ -102,21 +104,13 @@ function SetupForm({ slug, meta, defaults }: { slug: string; meta: Meta; default
 
       <Section title="Your race">
         <Choice label="Target race" options={meta.distances} value={target} onChange={setTarget} />
-        <Row>
-          <Field label="Plan start" value={start} onChangeText={setStart} placeholder="YYYY-MM-DD" />
-          <Field label="Race date" value={race} onChangeText={setRace} placeholder="YYYY-MM-DD" />
-        </Row>
+        <CalendarField label="Plan start" value={start} onChange={setStart} />
+        <CalendarField label="Race date" value={race} onChange={setRace} />
       </Section>
 
       <Section title="Your running">
-        <Field
-          label="Easy (conversational) pace"
-          unit="min/km"
-          value={easy}
-          onChangeText={setEasy}
-          placeholder="m:ss"
-          hint="Pre-filled from your predicted marathon pace. Replace it with the pace of your own easy runs."
-        />
+        <TimerField label="Easy pace per kilometre" mode="pace" value={easy} onChange={setEasy}
+          hint="Choose a pace where you can talk comfortably. For example, 7 minutes and 30 seconds per kilometre." />
         <Row>
           <Field
             label="Weekly running"
