@@ -1,3 +1,4 @@
+import { FieldLabel, type FieldHelp } from "@/FieldLabel";
 import { Reveal } from "@/motion";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -7,6 +8,7 @@ import { radius, useTheme } from "@/theme";
 
 type Props = {
   label: string;
+  help?: FieldHelp;
   value: string;
   onChange: (date: string) => void;
   min?: string;
@@ -18,7 +20,7 @@ function iso(year: number, month: number, day: number) {
   return [year, month + 1, day].map(n => String(n).padStart(2, "0")).join("-");
 }
 
-export function CalendarField({ label, value, onChange, min, max }: Props) {
+export function CalendarField({ label, help, value, onChange, min, max }: Props) {
   const { palette, type } = useTheme();
   const [month, setMonth] = useState<Date | null>(null);
   const selected = value ? fmtDate(value) + " " + value.slice(0, 4) : "Choose date";
@@ -87,7 +89,7 @@ export function CalendarField({ label, value, onChange, min, max }: Props) {
 
   return (
     <View style={{ gap: 6 }}>
-      <Text style={type.label}>{label}</Text>
+      <FieldLabel label={label} help={help} />
       <Pressable accessibilityRole="button" accessibilityLabel={label + ", " + selected} accessibilityState={{ expanded: !!month }}
         onPress={toggle} style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: palette.control, padding: 14, borderRadius: radius.control }}>
         <Text style={[type.body, { flex: 1 }]}>{selected}</Text>

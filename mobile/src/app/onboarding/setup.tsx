@@ -1,3 +1,4 @@
+import { recoveryHelp, setupHelp } from "@/setupHelp";
 import { TimerField } from "@/TimerField";
 import { Reveal } from "@/motion";
 // Onboarding step 2, Setup: the plan form (Streamlit page 2). The phone sends the answers and shows the
@@ -148,17 +149,17 @@ function SetupForm({ slug, meta, defaults, scrollTop }: { scrollTop: () => void;
       {outcome ? <Outcome outcome={outcome} /> : null}
       {page === 0 ? (
         <Card title="Your race">
-          <Choice label="Target race" options={meta.distances} value={target} onChange={setTarget} />
-          <CalendarField label="Plan start" value={start} onChange={setStart} />
-          <CalendarField label="Race date" value={race} onChange={setRace} />
+          <Choice label="Target race" help={setupHelp.target} options={meta.distances} value={target} onChange={setTarget} />
+          <CalendarField label="Plan start" help={setupHelp.start} value={start} onChange={setStart} />
+          <CalendarField label="Race date" help={setupHelp.race} value={race} onChange={setRace} />
           {datesBad ? <Notice kind="warning">Choose a race date after your plan starts.</Notice> : null}
         </Card>
       ) : page === 1 ? (
         <Card title="Your running">
-          <TimerField label="Easy pace per kilometre" mode="pace" value={easy} onChange={setEasy}
+          <TimerField label="Easy pace per kilometre" help={setupHelp.pace} mode="pace" value={easy} onChange={setEasy}
             error={tried && paceBad ? "Enter a pace greater than zero." : undefined} hint="Choose a pace where you can talk comfortably. For example, 7 minutes and 30 seconds per kilometre." />
           <Field
-            label="Weekly running"
+            label="Weekly running" help={setupHelp.current}
             unit="km"
             kind="decimal"
             value={km}
@@ -167,7 +168,7 @@ function SetupForm({ slug, meta, defaults, scrollTop }: { scrollTop: () => void;
             error={tried && kmBad ? "Check your weekly distance." : undefined}
           />
           <Field
-            label="Max heart rate"
+            label="Max heart rate" help={setupHelp.max}
             unit="bpm"
             kind="integer"
             value={maxHr}
@@ -176,22 +177,22 @@ function SetupForm({ slug, meta, defaults, scrollTop }: { scrollTop: () => void;
             hint={`Highest beats per minute during exercise. Leave blank if unknown.${hrLimit ? ` Allowed: ${hrLimit[0]} to ${hrLimit[1]}.` : ""}`}
             error={tried && hrBad ? "Check the range or leave this blank." : undefined}
           />
-          <Choice label="Long-run day" options={dayOptions} value={longDay} onChange={setLongDay} />
+          <Choice label="Long-run day" help={setupHelp.day} options={dayOptions} value={longDay} onChange={setLongDay} />
           <Text style={type.small}>Choose the day you have the most time for your longest run each week.</Text>
-          <ToggleRow label="I am injured or in pain right now" value={injured} onValueChange={setInjured} />
+          <ToggleRow label="I am injured or in pain right now" help={setupHelp.pain} value={injured} onValueChange={setInjured} />
         </Card>
       ) : (
         <>
           <Card title="How has your week been?">
             {meta.recovery_questions.map((q, i) => (
-              <Scale key={q} label={q} value={answers[i]} onChange={(n) => setAnswers(answers.map((a, j) => (j === i ? n : a)))} />
+              <Scale key={q} label={q} help={recoveryHelp[i]} value={answers[i]} onChange={(n) => setAnswers(answers.map((a, j) => (j === i ? n : a)))} />
             ))}
           </Card>
 
           {defaults.has_logs && defaults.replace_warning ? <Notice kind="warning">{defaults.replace_warning}</Notice> : null}
           {defaults.has_logs ? (
             <Card>
-              <ToggleRow label="Yes, replace my current plan" value={replace} onValueChange={setReplace} />
+              <ToggleRow label="Yes, replace my current plan" help={setupHelp.replace} value={replace} onValueChange={setReplace} />
               {blocked ? <Text style={type.small}>Confirm above to replace your plan.</Text> : null}
             </Card>
           ) : null}

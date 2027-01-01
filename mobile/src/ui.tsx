@@ -1,3 +1,4 @@
+import { FieldLabel, type FieldHelp } from "@/FieldLabel";
 // Building blocks for the tabs, styled after the interface mockups (see theme.ts).
 // Display only: every number and sentence comes from the server.
 import { router } from "expo-router";
@@ -299,6 +300,7 @@ export function SessionCard({ date, title, detail, amount, zone, highlight = fal
 
 type FieldProps = {
   label: string;
+  help?: FieldHelp;
   value: string;
   onChangeText: (text: string) => void;
   /** text (default), integer (whole numbers) or decimal. The value is always a string; the caller parses it. */
@@ -313,7 +315,7 @@ type FieldProps = {
   keyboardType?: KeyboardTypeOptions; // overrides `kind` (for example "url")
 };
 
-export function Field({ label, value, onChangeText, kind = "text", unit, placeholder, hint, error, editable = true, autoCapitalize, keyboardType }: FieldProps) {
+export function Field({ label, help, value, onChangeText, kind = "text", unit, placeholder, hint, error, editable = true, autoCapitalize, keyboardType }: FieldProps) {
   const styles = useStyles();
   const { palette, type } = useTheme();
   const [focused, setFocused] = useState(false);
@@ -322,7 +324,7 @@ export function Field({ label, value, onChangeText, kind = "text", unit, placeho
   const kb: KeyboardTypeOptions = keyboardType ?? (kind === "integer" ? "number-pad" : kind === "decimal" ? "decimal-pad" : "default");
   return (
     <View style={styles.field}>
-      <Text style={[type.label, active && { color: accent }]}>{label}</Text>
+      <FieldLabel label={label} help={help} color={active ? accent : undefined} />
       <View style={[styles.inputBox, active && styles.inputFocus, !editable && styles.inputOff, !!error && styles.inputError]}>
         <TextInput
           style={[styles.input, Platform.OS === "web" && { outlineStyle: "solid", outlineWidth: 0 }]}
@@ -363,6 +365,7 @@ export function Row({ children }: { children: React.ReactNode }) {
 
 type ChoiceProps = {
   label?: string;
+  help?: FieldHelp;
   options: CodeName[];
   value: string | null;
   onChange: (code: string) => void;
@@ -396,9 +399,8 @@ function Selection({ width, index }: { width: number; index: number }) {
   );
 }
 
-export function Choice({ label, options, value, onChange }: ChoiceProps) {
+export function Choice({ label, help, options, value, onChange }: ChoiceProps) {
   const styles = useStyles();
-  const { type } = useTheme();
   const segmented = options.length <= 4 && options.every((o) => o.name.length <= 14);
   const [width, setWidth] = useState(0);
   const index = options.findIndex(o => o.code === value);
@@ -406,7 +408,7 @@ export function Choice({ label, options, value, onChange }: ChoiceProps) {
   const scale = pop.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.92, 1.06, 1] });
   return (
     <View style={styles.field}>
-      {label ? <Text style={type.label}>{label}</Text> : null}
+      {label ? <FieldLabel label={label} help={help} /> : null}
       <View style={segmented ? styles.segTrack : styles.chipRow}>
         {segmented && width > 0 && index >= 0 && <Selection width={width} index={index} />}
         {options.map((o, i) => {
@@ -434,7 +436,7 @@ export function Choice({ label, options, value, onChange }: ChoiceProps) {
 // --- Scale --------------------------------------------------------------------------------------
 
 /** One button per whole number from meta.recovery_range (low to high). Renders nothing until meta has loaded. */
-export function Scale({ label, value, onChange }: { label?: string; value: number | null; onChange: (n: number) => void }) {
+export function Scale({ label, help, value, onChange }: { label?: string; help?: FieldHelp; value: number | null; onChange: (n: number) => void }) {
   const styles = useStyles();
   const { type } = useTheme();
   const { meta } = useSession();
@@ -444,7 +446,7 @@ export function Scale({ label, value, onChange }: { label?: string; value: numbe
   for (let n = lo; n <= hi; n++) options.push(n);
   return (
     <View style={styles.field}>
-      {label ? <Text style={type.label}>{label}</Text> : null}
+      {label ? <FieldLabel label={label} help={help} /> : null}
       <View style={styles.segTrack}>
         {options.map((n) => {
           const on = value !== null && n === value;
@@ -469,12 +471,12 @@ export function Scale({ label, value, onChange }: { label?: string; value: numbe
 
 // --- Toggle -------------------------------------------------------------------------------------
 
-export function ToggleRow({ label, value, onValueChange }: { label: string; value: boolean; onValueChange: (v: boolean) => void }) {
+export function ToggleRow({ label, help, value, onValueChange }: { label: string; help?: FieldHelp; value: boolean; onValueChange: (v: boolean) => void }) {
   const styles = useStyles();
-  const { palette, type } = useTheme();
+  const { palette } = useTheme();
   return (
     <View style={styles.toggle}>
-      <Text style={[type.label, styles.flex]}>{label}</Text>
+      <FieldLabel label={label} help={help} flex />
       <Switch
         value={value}
         onValueChange={onValueChange}

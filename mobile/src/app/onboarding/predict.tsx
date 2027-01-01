@@ -1,3 +1,4 @@
+import { setupHelp } from "@/setupHelp";
 import { TimerField } from "@/TimerField";
 import { Expand, Reveal } from "@/motion";
 // Onboarding step 1, Predict: the profile form (Streamlit page 1) and the four predicted times.
@@ -205,6 +206,7 @@ function PredictForm({ slug, meta, saved, scrollTop }: { slug: string; meta: Met
     return (
       <Field
         label={f.label}
+        help={setupHelp[k]}
         unit={f.unit}
         kind={f.kind}
         value={nums[k]}
@@ -219,6 +221,10 @@ function PredictForm({ slug, meta, saved, scrollTop }: { slug: string; meta: Met
     return (
       <>
         <PredictionView result={result} />
+        <Text style={type.bodySoft}>
+          <Text style={type.label}>What’s next? </Text>
+          These times are estimates based on your profile. Check your details, then choose the race you want to train for.
+        </Text>
         <PrimaryButton title="Continue to plan setup" onPress={() => router.replace("/onboarding/setup")} arrow />
         <PrimaryButton title="Edit my details" secondary onPress={() => go(0)} />
       </>
@@ -248,7 +254,7 @@ function PredictForm({ slug, meta, saved, scrollTop }: { slug: string; meta: Met
             </View>
             <Text style={type.small}>{bmiHint}</Text>
           </View>
-          <Choice label="Sex" options={strings(meta.genders)} value={gender} onChange={setGender} />
+          <Choice label="Sex" help={setupHelp.sex} options={strings(meta.genders)} value={gender} onChange={setGender} />
         </Card>
       ) : page === 1 ? (
         <Card title="Your running">
@@ -261,15 +267,15 @@ function PredictForm({ slug, meta, saved, scrollTop }: { slug: string; meta: Met
         <>
           <Card title="Your running history">
             {num("resting_hr")}
-            <Choice label="Race course" options={strings(meta.courses)} value={course} onChange={setCourse} />
+            <Choice label="Race course" help={setupHelp.course} options={strings(meta.courses)} value={course} onChange={setCourse} />
             <Text style={type.small}>Choose the terrain closest to your race route.</Text>
-            <Choice label="Injury history" options={strings(meta.injuries)} value={injury} onChange={setInjury} />
+            <Choice label="Injury history" help={setupHelp.injury} options={strings(meta.injuries)} value={injury} onChange={setInjury} />
           </Card>
           <Card title="Personal best" aside="optional">
-            <Choice label="Distance" options={pbOptions} value={pbDist} onChange={setPbDist} />
+            <Choice label="Distance" help={setupHelp.distance} options={pbOptions} value={pbDist} onChange={setPbDist} />
             <Text style={type.small}>Your best race time at any of the four distances. Pick None if you have not raced.</Text>
             <Expand open={hasPb}>
-              <TimerField label="Finish time" value={[pbH, pbM, pbS].join(":")}
+              <TimerField label="Finish time" help={setupHelp.finish} value={[pbH, pbM, pbS].join(":")}
                 onChange={time => {
                   const [hours, minutes, seconds] = time.split(":");
                   setPbH(hours);

@@ -1,3 +1,4 @@
+import { FieldLabel, type FieldHelp } from "@/FieldLabel";
 import { useRef, useState } from "react";
 import { Platform, Pressable, Text, TextInput, View } from "react-native";
 
@@ -8,6 +9,7 @@ import { fonts, radius, useTheme } from "@/theme";
 type Mode = "duration" | "clock" | "pace";
 type Props = {
   label: string;
+  help?: FieldHelp;
   value: string;
   onChange: (time: string) => void;
   mode?: Mode;
@@ -26,7 +28,7 @@ const pad = (v: number) => String(v).padStart(2, "0");
 
 // Keep the in-progress digit separate so the keyboard can enter "06" while
 // the form always receives a complete, padded time, including on direct submit.
-export function TimerField({ label, value, onChange, mode = "duration", error, hint, editable = true, clearable }: Props) {
+export function TimerField({ label, help, value, onChange, mode = "duration", error, hint, editable = true, clearable }: Props) {
   const { palette, type } = useTheme();
   const inputs = useRef<(React.ComponentRef<typeof TextInput> | null)[]>([]);
   const [draft, setDraft] = useState<{ index: number; text: string } | null>(null);
@@ -44,7 +46,7 @@ export function TimerField({ label, value, onChange, mode = "duration", error, h
   return (
     <View style={{ gap: 6 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Text style={[type.label, { flex: 1 }]}>{label}</Text>
+        <FieldLabel label={label} help={help} flex />
         {clearable && !empty && (
           <Pressable accessibilityRole="button" accessibilityLabel={"Clear " + label} hitSlop={8}
             onPress={() => { inputs.current.forEach(input => input?.blur()); setDraft(null); setWarning(""); onChange(""); }}>
