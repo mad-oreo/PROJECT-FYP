@@ -1,7 +1,7 @@
 // Heat pieces: the level chip, the hour strip and the legend. Level names and colours come from the
 // server (HeatView.levels); nothing is hard-coded here, and colour is never the only signal.
 import React from "react";
-import { Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 
 import { makeStyles, useTheme } from "./theme";
 import type { HeatAdvice, HeatLevel, HourWbgt } from "./types";
@@ -46,19 +46,25 @@ export function HourStrip({ hours, best, levels }: HourStripProps) {
   const bestHour = best ? best.slice(0, 2) : null;
   const label = `WBGT by start hour: ${hours.map((h) => `${h.hour} ${h.wbgt}${labelOf(h.level) ? `, ${labelOf(h.level)}` : ""}`).join("; ")}.${best ? ` Best start ${best}.` : ""}`;
   return (
-    <View accessible accessibilityLabel={label} style={styles.strip}>
+    <ScrollView
+      horizontal
+      accessible
+      accessibilityLabel={label}
+      showsHorizontalScrollIndicator
+      contentContainerStyle={styles.strip}
+    >
       {hours.map((h) => {
         const isBest = bestHour !== null && h.hour.slice(0, 2) === bestHour;
         return (
           <View key={h.hour} style={styles.hourCol}>
-            <Text style={[type.small, styles.mark]}>{isBest ? "best" : ""}</Text>
+            {bestHour ? <Text style={[type.small, styles.mark]}>{isBest ? "best" : "\u00a0"}</Text> : null}
             <View style={[styles.hourBar, { backgroundColor: colourOf(h.level) }, isBest && { borderWidth: 3 }]} />
             <Text style={[type.small, styles.hourText]}>{h.hour.slice(0, 2)}</Text>
-            <Text style={[type.label, styles.hourText]}>{h.wbgt}</Text>
+            <Text style={[type.label, styles.hourText]}>{h.wbgt.toFixed(1)}</Text>
           </View>
         );
       })}
-    </View>
+    </ScrollView>
   );
 }
 
@@ -83,11 +89,11 @@ export function HeatLegend({ levels }: { levels: HeatLevel[] }) {
 const useStyles = makeStyles(({ palette }) => ({
   chip: { flexDirection: "row", alignItems: "center", gap: 7, alignSelf: "flex-start", paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1.5, borderColor: palette.outlineColor, backgroundColor: palette.card },
   square: { width: 12, height: 12, borderRadius: 3, borderWidth: 1.5, borderColor: palette.outlineColor },
-  strip: { flexDirection: "row", gap: 3 },
-  hourCol: { flex: 1, minWidth: 0, alignItems: "center" },
-  mark: { fontSize: 10, lineHeight: 14 },
+  strip: { flexGrow: 1, gap: 6, paddingBottom: 6 },
+  hourCol: { flexGrow: 1, minWidth: 40, alignItems: "center" },
+  mark: { fontSize: 11, lineHeight: 15, marginBottom: 3, color: palette.strong },
   hourBar: { width: "100%", height: 34, borderRadius: 4, borderWidth: 1.5, borderColor: palette.outlineColor },
-  hourText: { fontSize: 11, lineHeight: 15, textAlign: "center" },
+  hourText: { fontSize: 12, lineHeight: 16, textAlign: "center" },
   legend: { gap: 6 },
   legendItem: { flexDirection: "row", alignItems: "center", gap: 8 },
 }));

@@ -93,6 +93,7 @@ function TodayBody({ view, heat, heatFailed, heatLoading, onResume, resumeError 
   const styles = useStyles();
   const heatFor = (ref: string): HeatSession | undefined => heat?.sessions.find((h) => h.ref === ref);
   const first = view.today_sessions[0] ?? null;
+  const today = view.days.find((d) => d.is_today);
 
   return (
     <>
@@ -119,6 +120,7 @@ function TodayBody({ view, heat, heatFailed, heatLoading, onResume, resumeError 
             <TodayRun
               key={s.ref}
               s={s}
+              logged={today?.session?.ref === s.ref ? today.logged : null}
               heat={heatFor(s.ref)}
               heatOn={!!heat?.on || heatFailed || heatLoading}
               heatFailed={heatFailed}
@@ -129,7 +131,7 @@ function TodayBody({ view, heat, heatFailed, heatLoading, onResume, resumeError 
         : null}
 
       {view.status === "active" && first ? (
-        <PrimaryButton title="Log today's run" onPress={() => router.push("/log")} />
+        <PrimaryButton title={today?.logged ? "Edit today's log" : "Log today's run"} onPress={() => router.push("/log")} />
       ) : null}
 
       {view.week ? (
@@ -184,27 +186,43 @@ function TodayBody({ view, heat, heatFailed, heatLoading, onResume, resumeError 
   );
 }
 
-function TodayRun({ s, heat, heatOn, heatFailed, heatLoading, attribution }: { s: SessionDetail; heat?: HeatSession; heatOn: boolean; heatFailed: boolean; heatLoading: boolean; attribution: string | null }) {
+function runScene(title: string, logged: DayCell["logged"], animate: boolean) {
+  if (logged?.done) {
+    return {
+      heading: "Run logged",
+      source: animate ? require("@/assets/images/finish.webp") : require("@/assets/images/finish-still.webp"),
+    };
+  }
+  if (logged) return { heading: "Run skipped", source: require("@/assets/images/stride-still.webp") };
+
+  const kind = /^(easy|long|tempo|recovery)\b/i.exec(title)?.[1];
+  return {
+    heading: kind ? kind + " run" : "Today’s run",
+    source: animate ? require("@/assets/images/stride.webp") : require("@/assets/images/stride-still.webp"),
+  };
+}
+
+function TodayRun({ s, logged, heat, heatOn, heatFailed, heatLoading, attribution }: { s: SessionDetail; logged: DayCell["logged"]; heat?: HeatSession; heatOn: boolean; heatFailed: boolean; heatLoading: boolean; attribution: string | null }) {
   const { type, palette } = useTheme();
   const styles = useStyles();
   const open = () => router.push({ pathname: "/session/[ref]", params: { ref: s.ref } });
   const { reduced } = useMotion();
   const focused = useIsFocused();
-  const headline = /^(easy|long|tempo|recovery)\b/i.exec(s.title)?.[1];
+  const scene = runScene(s.title, logged, focused && !reduced);
   const hasHeat = !!heat && !!heat.level_label && !!heat.colour;
   return (
     <StripeCard>
       <View style={styles.scene}>
         <Image
           accessible={false}
-          source={reduced || !focused ? require("@/assets/images/stride-still.webp") : require("@/assets/images/stride.webp")}
+          source={scene.source}
           style={{ width: "100%", aspectRatio: 370 / 197 }}
           contentFit="cover"
         />
         <View style={styles.sceneText}>
           <ZonePill zone={s.zone} />
           <Text style={[type.pageTitle, styles.sceneTitle]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.1}>
-            {headline ? headline + " run" : "Today’s run"}
+            {scene.heading}
           </Text>
         </View>
       </View>
