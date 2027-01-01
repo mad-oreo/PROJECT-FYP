@@ -13,7 +13,7 @@ export type Loaded<T> = {
   reload: () => void;
 };
 
-type Settled<T> = { key: string; data: T | null; error: ApiError | null };
+type Settled<T> = { refreshKey: number; again: number; key: string; data: T | null; error: ApiError | null };
 
 /**
  * useLoad((slug) => getPlan(slug)) fetches for the selected runner. Skipped while no runner is selected
@@ -29,7 +29,6 @@ export function useLoad<T>(fetcher: (slug: string) => Promise<T>, needsRunner = 
   const enabled = !needsRunner || !!slug;
   const key = needsRunner ? `${serverUrl}\n${slug ?? ""}` : serverUrl;
   const [settled, setSettled] = useState<Settled<T> | null>(null);
-  const [loading, setLoading] = useState(false);
   const [again, setAgain] = useState(0);
   const latest = useRef(fetcher);
   useEffect(() => {
@@ -37,32 +36,26 @@ export function useLoad<T>(fetcher: (slug: string) => Promise<T>, needsRunner = 
   });
 
   useEffect(() => {
-    if (!enabled) {
-      setLoading(false);
-      return;
-    }
+    if (!enabled) return;
     let cancelled = false;
-    setLoading(true);
     latest.current(slug ?? "").then(
       (d) => {
         if (cancelled) return;
-        setSettled({ key, data: d, error: null });
-        setLoading(false);
+        setSettled({ key, refreshKey, again, data: d, error: null });
       },
       (e: unknown) => {
         if (cancelled) return;
         const err = e instanceof ApiError ? e : new ApiError(0, String(e));
-        setSettled((prev) => ({ key, data: prev && prev.key === key ? prev.data : null, error: err }));
-        setLoading(false);
+        setSettled((prev) => ({ key, refreshKey, again, data: prev && prev.key === key ? prev.data : null, error: err }));
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [key, enabled, refreshKey, again]);
+  }, [key, enabled, refreshKey, again, slug]);
 
   const reload = useCallback(() => setAgain((n) => n + 1), []);
   const current = enabled && settled !== null && settled.key === key ? settled : null;
   // A changed key has not started fetching until its effect runs, so count it as loading already.
-  return { data: current ? current.data : null, error: current ? current.error : null, loading: enabled && (loading || current === null), reload };
+  return { data: current ? current.data : null, error: current ? current.error : null, loading: enabled && (current?.refreshKey !== refreshKey || current.again !== again), reload };
 }

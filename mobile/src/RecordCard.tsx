@@ -2,7 +2,7 @@
 // of the week just submitted). The server sends every number and sentence shown here; the phone only
 // lays them out (no differences, percentages or totals). Layout from the Plan Adjustment mockup.
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { fmtKm, fmtMin, fmtRange } from "./format";
 import { fonts, makeStyles, radius, useTheme } from "./theme";

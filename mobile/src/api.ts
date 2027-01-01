@@ -55,7 +55,7 @@ export function getBaseUrl(): string {
 }
 
 async function request<T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown, base: string = baseUrl): Promise<T> {
-  if (!base) throw new ApiError(0, "No server address is set. Open Settings and enter the PACU server address.");
+  if (!base) throw new ApiError(0, "No server address is set. Open Settings, then Developer settings and enter the PACU server address.");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {

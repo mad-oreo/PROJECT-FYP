@@ -24,6 +24,7 @@ function Shell() {
         {/* First-open flow: Predict, Setup, Heat. Also reached from Settings (Redo prediction, Rebuild plan). */}
         <Stack.Screen name="onboarding" options={{ headerShown: false }} />
         <Stack.Screen name="session/[ref]" options={{ title: "Session" }} />
+        <Stack.Screen name="developer" options={{ title: "Developer settings" }} />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />
         {/* The timing-sheet layout (v2) under /v2, kept side by side with this one for comparison. */}
         <Stack.Screen name="v2" options={{ headerShown: false }} />

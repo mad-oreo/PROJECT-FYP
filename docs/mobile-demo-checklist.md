@@ -1,5 +1,20 @@
 # Mobile app demo checklist (Android, Expo Go, laptop hotspot)
 
+## Current mobile layout
+
+Use these steps for the default PACU app. The scripts below also describe older branches.
+
+1. Open **Settings → Developer settings** to test the server connection. For the demo, turn on
+   **Show demo presets** each time you restart the app. The demo clock appears after you build a plan.
+2. On the welcome screen, choose **Get started** and create a profile, or choose **I already have a profile**.
+   To add another runner later, use **Settings → Create your profile**.
+3. Complete the three prediction pages. Check the estimated times and tap **Continue to plan setup**.
+4. Choose a distance and tap either date to open its calendar. Check your training preferences and
+   recovery answers, then tap **Build my training plan**. Review any warnings. Save or skip heat advice.
+5. Check **Today** and **Plan**. For the weekly demo use **Log → Week** and **Quick fill**.
+   The **Progress** tab shows plan changes after each week. Older scripts call this tab Adapt.
+
+
 For the 9 Dec 2026 report presentation (D12). Rehearse on 8 Dec; no code changes that day.
 Streamlit is the fallback (last section).
 

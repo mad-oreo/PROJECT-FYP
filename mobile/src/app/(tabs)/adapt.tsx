@@ -199,7 +199,7 @@ export default function AdaptTab() {
     );
   }
   return (
-    <Screen eyebrow="Adapt" title="How your plan adapted" onRefresh={slug ? reload : undefined} refreshing={loading && !!data}>
+    <Screen eyebrow="Progress" title="How your plan changed" onRefresh={slug ? reload : undefined} refreshing={loading && !!data}>
       {body}
     </Screen>
   );

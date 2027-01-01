@@ -113,7 +113,7 @@ function RunnerStrip() {
           {runner ? runner.name : slug}
         </Text>
       </View>
-      {runner?.today ? <Text style={type.small}>{`Demo clock: ${fmtDate(runner.today)}`}</Text> : null}
+      {runner?.today ? <Text style={type.small}>{`Training day · ${fmtDate(runner.today)}`}</Text> : null}
     </View>
   );
 }
@@ -585,7 +585,7 @@ export function ServerDown({ onRetry }: { onRetry: () => void }) {
           <PrimaryButton title="Retry" onPress={onRetry} />
         </View>
         <View style={styles.flex}>
-          <PrimaryButton title="Open settings" secondary onPress={() => router.navigate("/settings")} />
+          <PrimaryButton title="Connection" secondary onPress={() => router.navigate("/developer")} />
         </View>
       </View>
     </Card>

@@ -20,6 +20,6 @@ For demo dates outside the forecast API window, the heat card shows the historic
 ## Server
 
 Default server address: `http://192.168.137.1:8000` (Windows Mobile Hotspot gateway). Change it in
-Settings. Start the server from the project root:
+**Settings → Developer settings**. Start the server from the project root with
 `python -m uvicorn api.main:app --host 192.168.137.1 --port 8000` (hotspot on; `--host 0.0.0.0` is the
 fallback, see `docs/mobile-demo-checklist.md`).

@@ -21,7 +21,7 @@ const MANUAL_CODE = "manual";
 const MANUAL_NAME = "Enter it myself";
 const MANUAL_PRESET = "as_planned";
 /** Fixed texts from the brief. */
-const FINISHED_TEXT = "Race week is done. Congratulations! See Adapt for the whole story.";
+const FINISHED_TEXT = "Race week is done. Congratulations! See your training history in Progress.";
 export const PAIN_TEXT = "I had pain while running this week";
 const STILL_PAIN_TEXT = "I still have pain";
 /** "I still have pain" starts on in the rest-week form (the brief and Streamlit page 4). */
@@ -195,6 +195,7 @@ function ActiveForm({ slug, meta, view, onSubmitted, onStale, reloading, prefill
   const styles = useStyles();
   const { palette, type } = useTheme();
   const week = view.week;
+  const { demoPresets } = useSession();
   const [preset, setPreset] = useState(MANUAL_CODE);
   const [rows, setRows] = useState<RunRow[]>(() => rowsFor(view, MANUAL_CODE, prefillSaved));
   const [extraOn, setExtraOn] = useState(false);
@@ -270,11 +271,14 @@ function ActiveForm({ slug, meta, view, onSubmitted, onStale, reloading, prefill
       {view.new_plan_note ? <Notice>{view.new_plan_note}</Notice> : null}
       {prefillSaved && view.day_saved_note ? <Notice>{view.day_saved_note}</Notice> : null}
 
-      <Card title="Quick fill" aside="demo">
-        <Choice options={quickFill} value={preset} onChange={pick} />
-      </Card>
+      {demoPresets || preset !== MANUAL_CODE ? (
+        <Card title="Quick fill" aside="demo">
+          <Choice options={quickFill} value={preset} onChange={pick} />
+        </Card>
+      ) : null}
 
       <Text style={[type.cardTitle, styles.sectionTitle]}>Your runs</Text>
+      <Text style={type.small}>Rate how hard each run felt (RPE) from 1 for very easy to 10 for your hardest effort.</Text>
       {view.sessions.map((s, i) => {
         const r = rows[i];
         if (!r) return null;

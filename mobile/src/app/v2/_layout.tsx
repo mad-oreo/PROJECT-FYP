@@ -3,8 +3,7 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 
-import { font } from "@/v2/theme";
-import { useV2, V2ThemeProvider } from "@/v2/theme";
+import { font, useV2, V2ThemeProvider } from "@/v2/theme";
 
 function Shell() {
   const { c, scheme } = useV2();

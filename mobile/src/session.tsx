@@ -45,6 +45,8 @@ export type SessionValue = {
   /** Call after a submit (prediction, plan, week, resume) so every tab refetches. */
   bump: () => void;
   /** The Log tab's opening mode (pacu.logMode in AsyncStorage). Read it with useLogMode(). */
+  demoPresets: boolean;
+  setDemoPresets: (enabled: boolean) => void;
   logMode: LogMode;
   setLogMode: (mode: LogMode) => void;
 };
@@ -77,6 +79,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [metaKey, setMetaKey] = useState(0);
   const [runner, setRunner] = useState<RunnerView | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [demoPresets, setDemoPresets] = useState(false);
   const [logMode, setLogModeState] = useState<LogMode>(DEFAULT_LOG_MODE);
 
   useEffect(() => {
@@ -115,16 +118,21 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const bump = useCallback(() => setRefreshKey((k) => k + 1), []);
-  const reloadMeta = useCallback(() => setMetaKey((k) => k + 1), []);
+  const reloadMeta = useCallback(() => {
+    setMetaError(null);
+    setMetaKey((k) => k + 1);
+  }, []);
 
   // meta: on start, after a server change, and on reloadMeta()
   useEffect(() => {
     if (!ready) return;
     let cancelled = false;
-    setMetaError(null);
     getMeta().then(
       (m) => {
-        if (!cancelled) setMeta(m);
+        if (!cancelled) {
+          setMeta(m);
+          setMetaError(null);
+        }
       },
       (e: unknown) => {
         if (cancelled) return;
@@ -139,10 +147,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   // runner: the header shows its name and demo-clock date; refetched after every bump()
   useEffect(() => {
-    if (!ready || !slug) {
-      setRunner(null);
-      return;
-    }
+    if (!ready || !slug) return;
     let cancelled = false;
     getRunner(slug).then(
       (r) => {
@@ -163,8 +168,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, [ready, slug, serverUrl, refreshKey]);
 
   const value = useMemo<SessionValue>(
-    () => ({ serverUrl, setServerUrl, slug, setSlug, meta, metaError, reloadMeta, runner, refreshKey, bump, logMode, setLogMode }),
-    [serverUrl, setServerUrl, slug, setSlug, meta, metaError, reloadMeta, runner, refreshKey, bump, logMode, setLogMode],
+    () => ({ serverUrl, setServerUrl, slug, setSlug, meta, metaError, reloadMeta, runner, refreshKey, bump, demoPresets, setDemoPresets, logMode, setLogMode }),
+    [serverUrl, setServerUrl, slug, setSlug, meta, metaError, reloadMeta, runner, refreshKey, bump, demoPresets, logMode, setLogMode],
   );
 
   if (!ready) {

@@ -13,7 +13,7 @@ const TABS = [
   { name: "index", title: "Today", glyph: "◎" }, // sun-like ring
   { name: "plan", title: "Plan", glyph: "▦" }, // calendar grid
   { name: "log", title: "Log", glyph: "✎" }, // pencil
-  { name: "adapt", title: "Adapt", glyph: "↻" }, // loop arrows
+  { name: "adapt", title: "Progress", glyph: "↻" }, // loop arrows
   { name: "predict", title: "Predict", glyph: "⏱︎" }, // stopwatch; U+FE0E asks for the text form, so Android does not draw a colour emoji
 ] as const;
 

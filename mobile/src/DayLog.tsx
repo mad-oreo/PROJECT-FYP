@@ -70,7 +70,7 @@ function RpePicker({ value, onChange, range }: { value: number | null; onChange:
           );
         })}
       </View>
-      <Text style={type.small}>{range ? `Target for this run: ${range[0]} to ${range[1]} (shaded).` : "How hard it felt, 1 easy to 10 all out."}</Text>
+      <Text style={type.small}>{range ? `1 is very easy and 10 is all out. Aim for ${range[0]} to ${range[1]} (shaded).` : "How hard it felt, 1 easy to 10 all out."}</Text>
     </View>
   );
 }

@@ -58,12 +58,12 @@ npx expo start        # scan the QR with Expo Go on an Android phone
 ```
 
 - Phone and laptop must be on the same network; for the demo use the laptop's Windows Mobile Hotspot.
-  In the app open Settings (gear) and set the server address, by default `http://192.168.137.1:8000`
+  In the app open Settings (gear) → Developer settings and set the server address, by default `http://192.168.137.1:8000`
   (the hotspot gateway). Windows asks to allow Python (port 8000) and Node (port 8081) through the
   firewall the first time: allow them on private networks only (untick Public).
 - Expo SDK 58 (`mobile/package.json`): the Expo Go app on the phone must support it.
 - **No login and no authentication.** The server is for a local network only; do not expose it to the internet.
-- Phase 1 has no heat screens (the Heat Engine is still in Streamlit). Screens are in `mobile/src/app/`.
+- Heat advice is optional during setup and can be changed in Settings. Screens are in `mobile/src/app/`.
 - `cd mobile && npx tsc --noEmit` is the type check; the API is tested in `tests/test_api.py`.
 - Step-by-step demo and fallback: `docs/mobile-demo-checklist.md`.
 

@@ -156,6 +156,7 @@ function TodayBody({ view, heat, heatFailed, heatLoading, onResume, resumeError 
       ) : null}
 
       <Section title="Your paces" aside="per km" />
+      <Text style={type.small}>Pace is the time it takes to run one kilometre. A pace of 6:30 means 6 minutes and 30 seconds per km.</Text>
       <PaceTiles paces={view.paces} highlightZone={first?.zone ?? null} />
 
       {view.next_runs.length > 0 ? (
@@ -238,7 +239,7 @@ function TodayRun({ s, logged, heat, heatOn, heatFailed, heatLoading, attributio
       </View>
       <Text style={type.label}>{s.title}</Text>
       <StepBar segments={s.segments} />
-      {s.rpe_range ? <Text style={type.small}>{`Target effort · RPE ${s.rpe_range[0]}–${s.rpe_range[1]}`}</Text> : null}
+      {s.rpe_range ? <Text style={type.small}>{`Effort out of 10 · ${s.rpe_range[0]}–${s.rpe_range[1]}`}</Text> : null}
       {heatOn ? (
         <View style={styles.heatRow}>
           {heatFailed ? (
