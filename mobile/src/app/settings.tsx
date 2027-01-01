@@ -5,6 +5,7 @@ import { Pressable, Text, View } from "react-native";
 
 import { ApiError, createRunner, getToday, health, listRunners, nextDay, normalizeUrl, putHeat } from "@/api";
 import { fmtDate } from "@/format";
+import { RunnerGuide } from "@/RunnerGuide";
 import { useMotion } from "@/motion";
 import { HeatForm } from "@/HeatForm";
 import { LogMode, useLogMode, useSession } from "@/session";
@@ -121,6 +122,7 @@ export default function Settings() {
 
   return (
     <Screen>
+      <RunnerGuide replay />
       <Card title="Heat advice">
         <ToggleRow label="Heat advice on" value={heatOn} onValueChange={switchHeat} />
         <Text style={type.small}>Shows the heat for each run, slower paces when it is hot and a cooler time to start. It never changes your plan.</Text>

@@ -10,6 +10,7 @@ import { ApiError, getHeat, getToday, resume } from "@/api";
 import { PaceTiles, StepBar } from "@/charts";
 import { fmtDate, fmtKm, fmtMin, fmtRange } from "@/format";
 import { HeatChip, HeatSource } from "@/heat";
+import { RunnerGuide } from "@/RunnerGuide";
 import { useMotion, WeekProgress } from "@/motion";
 import { useSession } from "@/session";
 import { fonts, makeStyles, useTheme } from "@/theme";
@@ -97,6 +98,7 @@ function TodayBody({ view, heat, heatFailed, heatLoading, onResume, resumeError 
 
   return (
     <>
+      <RunnerGuide />
       {view.status === "paused" ? (
         <Card>
           {view.message ? <Notice kind="warning">{view.message}</Notice> : null}
